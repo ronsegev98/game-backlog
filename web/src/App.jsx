@@ -1,87 +1,172 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from './api.js';
-import { LENGTH_BUCKETS, SORTS, STATUSES, inLengthBucket } from './platforms.js';
+import { addGame, sameTitle } from '../../shared/library.js';
+import { forgetConnection, getConnection, isSyncRunning, loadLibrary, mutate, startSync } from './store.js';
+import { ALL_TINT, LENGTH_BUCKETS, SORTS, STATUSES, inLengthBucket, platformStyle } from './platforms.js';
 import { Shelf } from './components/Shelf.jsx';
+import Logo from './components/Logo.jsx';
 import NowPlaying from './components/NowPlaying.jsx';
 import GameModal from './components/GameModal.jsx';
 import AddGame from './components/AddGame.jsx';
 import Picker from './components/Picker.jsx';
+import UpNext from './components/UpNext.jsx';
+import Connect from './components/Connect.jsx';
+import Settings from './components/Settings.jsx';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const VIEWS = [
-  { key: 'compact', label: 'Compact' },
-  { key: 'large', label: 'Large' },
+  { key: 'shelf', label: 'Shelf' },
   { key: 'covers', label: 'Covers' },
+  { key: 'upnext', label: 'Up next' },
 ];
 
-// The chosen view is remembered in this browser only; storage can be unavailable, so never let it break the page.
-function readSavedView() {
+// View choices are remembered on this device only; storage can be unavailable, so never let it break the page.
+function readPref(key, allowed, fallback) {
   try {
-    const v = localStorage.getItem('view');
-    return VIEWS.some((x) => x.key === v) ? v : 'compact';
+    const v = localStorage.getItem(key);
+    return allowed.includes(v) ? v : fallback;
   } catch {
-    return 'compact';
+    return fallback;
   }
 }
+function savePref(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* not saved; fine */ }
+}
+
+// Fields that come from matching; cleared when you ask to match a game again.
+const MATCHED_FIELDS = {
+  igdb_id: null, summary: null, genres: null, release_year: null, critic_score: null, user_score: null,
+  hltb_id: null, hltb_main: null, hltb_extra: null, hltb_complete: null, enriched_at: null,
+};
 
 export default function App() {
-  const [games, setGames] = useState([]);
-  const [meta, setMeta] = useState({ enriching: 0, igdb: false, steam: false, psn: false });
+  const [connected, setConnected] = useState(() => Boolean(getConnection().token));
+  if (!connected) return <Connect onConnected={() => setConnected(true)} />;
+  return <Library onDisconnect={() => { forgetConnection(); setConnected(false); }} />;
+}
+
+function Library({ onDisconnect }) {
+  const [games, setGames] = useState(null); // null = still loading
+  const [syncing, setSyncing] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
-  const [modal, setModal] = useState(null); // 'add' | 'picker' | null
+  const [modal, setModal] = useState(null); // 'add' | 'picker' | 'settings' | null
   const [statusFilter, setStatusFilter] = useState('all');
+  const [platformFilter, setPlatformFilter] = useState('all');
   const [lengthFilter, setLengthFilter] = useState('all');
   const [sortBy, setSortBy] = useState('title');
-  const [view, setView] = useState(() => readSavedView());
+  const [view, setView] = useState(() => readPref('view', ['shelf', 'covers', 'upnext'], 'shelf'));
+  const [shelfSize, setShelfSize] = useState(() => readPref('shelfSize', ['compact', 'large'], 'compact'));
+  const [showFilters, setShowFilters] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightId, setHighlightId] = useState(null);
   const [message, setMessage] = useState(null);
 
   const load = useCallback(async () => {
-    const { games, ...rest } = await api.list();
-    setGames(games);
-    setMeta(rest);
+    try {
+      const [lib, running] = await Promise.all([loadLibrary(), isSyncRunning().catch(() => false)]);
+      setGames(lib.games);
+      setSyncing(running);
+    } catch (err) {
+      setMessage(err.message);
+      setGames((g) => g ?? []);
+    }
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
-  // While the server is still fetching covers/ratings, refresh every few seconds.
+  // While the sync job runs on GitHub (or details are still missing), check back for new covers.
+  const pending = games?.filter((g) => !g.enriched_at).length ?? 0;
   useEffect(() => {
-    if (!meta.enriching) return;
-    const t = setInterval(load, 3000);
+    if (!syncing && !pending) return;
+    const t = setInterval(load, syncing ? 10000 : 30000);
     return () => clearInterval(t);
-  }, [meta.enriching, load]);
+  }, [syncing, pending, load]);
 
-  const run = (fn) => async (...args) => {
+  // Save a change to GitHub; the screen already shows it, and reloads if saving fails.
+  async function persist(message, change, { sync = false } = {}) {
     try {
-      await fn(...args);
-      await load();
+      const lib = await mutate(message, change);
+      setGames(lib.games);
+      if (sync) await runSync();
     } catch (err) {
       setMessage(err.message);
+      load();
     }
-  };
+  }
 
-  const updateGame = run((id, fields) => api.update(id, fields));
-  const refreshGame = run((id) => api.refresh(id));
-  const removeGame = run(async (id) => { await api.remove(id); setSelectedId(null); });
-  const importSteam = run(async () => {
-    setMessage('Importing your Steam library…');
-    const { total, added } = await api.importSteam();
-    setMessage(`Steam: ${total} games found, ${added} new. Fetching details in the background.`);
-  });
-  const importPsn = run(async () => {
-    setMessage('Importing your PlayStation library…');
-    const { total, added } = await api.importPsn();
-    setMessage(`PlayStation: ${total} games found, ${added} new. Fetching details in the background.`);
-  });
+  async function runSync(importFrom = 'none') {
+    try {
+      await startSync(importFrom);
+      setSyncing(true);
+    } catch (err) {
+      setMessage(`Saved, but couldn't start the sync job: ${err.message}`);
+    }
+  }
+
+  const title = (id) => games.find((g) => g.id === id)?.title ?? 'game';
+
+  function updateGame(id, fields) {
+    setGames((gs) => gs.map((g) => (g.id === id ? { ...g, ...fields } : g)));
+    persist(`Update ${title(id)}`, (lib) => {
+      const game = lib.games.find((g) => g.id === id);
+      if (game) Object.assign(game, fields);
+    });
+  }
+
+  function removeGame(id) {
+    const name = title(id);
+    setSelectedId(null);
+    setGames((gs) => gs.filter((g) => g.id !== id));
+    persist(`Remove ${name}`, (lib) => { lib.games = lib.games.filter((g) => g.id !== id); });
+  }
+
+  function refreshGame(id) {
+    persist(`Refresh ${title(id)}`, (lib) => {
+      const game = lib.games.find((g) => g.id === id);
+      if (game) game.enriched_at = null;
+    }, { sync: true });
+  }
+
+  function rematchGame(id, newTitle) {
+    persist(`Match ${newTitle} again`, (lib) => {
+      const game = lib.games.find((g) => g.id === id);
+      if (!game) return;
+      Object.assign(game, MATCHED_FIELDS, { title: newTitle });
+      if (!game.cover_locked) game.cover_url = null;
+    }, { sync: true });
+  }
+
+  async function addGames(titles, platform, ownership) {
+    let added = 0;
+    let skipped = 0;
+    const lib = await mutate(`Add ${titles.length === 1 ? titles[0] : `${titles.length} games`}`, (l) => {
+      added = 0;
+      skipped = 0;
+      for (const t of titles) {
+        if (l.games.some((g) => g.platform === platform && sameTitle(g.title, t))) skipped++;
+        else { addGame(l, { title: t, platform, ownership }); added++; }
+      }
+    });
+    setGames(lib.games);
+    if (added) await runSync();
+    return { added, skipped };
+  }
+
+  function importFrom(kind) {
+    setModal(null);
+    setMessage(`Importing your ${kind === 'steam' ? 'Steam' : 'PlayStation'} library on GitHub. New games appear over the next few minutes.`);
+    runSync(kind);
+  }
 
   // Roulette: flash random spines, slowing down, and land on the winner.
   async function spin(candidates) {
     setModal(null);
     setStatusFilter('all');
+    setPlatformFilter('all');
     setLengthFilter('all');
     setQuery('');
+    if (view === 'upnext') changeView('shelf');
+    await sleep(50); // let the shelf render before we look up spines
     const winner = candidates[Math.floor(Math.random() * candidates.length)];
     let delay = 60;
     for (let i = 0; i < 22; i++) {
@@ -96,92 +181,150 @@ export default function App() {
     setSelectedId(winner.id);
   }
 
-  function changeView(key) {
-    setView(key);
-    try { localStorage.setItem('view', key); } catch { /* not saved; fine */ }
-  }
+  function changeView(key) { setView(key); savePref('view', key); }
+  function changeShelfSize(key) { setShelfSize(key); savePref('shelfSize', key); }
 
+  if (games === null) return <div className="connect"><p className="muted">Loading your library…</p></div>;
+
+  const platforms = [...new Set(games.map((g) => g.platform))].sort();
+  const tint = platformFilter === 'all' ? ALL_TINT : [...platformStyle(platformFilter).tint, platformStyle(platformFilter).tint[0]];
   const q = query.trim().toLowerCase();
-  const visible = games
-    .filter((g) =>
-      (statusFilter === 'all' || g.status === statusFilter)
-      && inLengthBucket(g, lengthFilter)
-      && (!q || g.title.toLowerCase().includes(q)))
+  const inScope = games.filter((g) => (platformFilter === 'all' || g.platform === platformFilter)
+    && (!q || g.title.toLowerCase().includes(q)));
+  const visible = inScope
+    .filter((g) => (statusFilter === 'all' || g.status === statusFilter) && inLengthBucket(g, lengthFilter))
     .sort(SORTS[sortBy].compare);
   const selected = games.find((g) => g.id === selectedId);
-  const counts = Object.fromEntries(STATUSES.map((s) => [s.key, games.filter((g) => g.status === s.key).length]));
+  const counts = Object.fromEntries(STATUSES.map((s) => [s.key, inScope.filter((g) => g.status === s.key).length]));
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <h1>Backlog<span>Shelf</span></h1>
-        <input className="search" placeholder="Find a game…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <div className="topbar-actions">
-          <button className="primary" onClick={() => setModal('picker')} disabled={!counts.backlog}>🎲 What should I play?</button>
-          <button onClick={() => setModal('add')}>+ Add game</button>
-          <button onClick={importSteam} title={meta.steam ? '' : 'Add Steam keys to .env first'}>Import Steam</button>
-          <button onClick={importPsn} title={meta.psn ? '' : 'Add PSN_NPSSO to .env first'}>Import PlayStation</button>
-        </div>
-      </header>
+    <div className="app" style={{ '--t1': tint[0], '--t2': tint[1], '--t3': tint[2] }}>
+      <div className="glow" aria-hidden="true"><span /><span /><span /></div>
+
+      {/* The action bar sits outside the frosted header: a blurred parent would stop it
+          from pinning to the bottom of the screen on phones. */}
+      <div className="top">
+        <header className="topbar glass">
+          <h1>Backlog<span>Shelf</span></h1>
+          <input className="search" placeholder="Find a game" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </header>
+        <nav className="actions glass">
+          <button className="primary" onClick={() => setModal('picker')} disabled={!games.some((g) => g.status === 'backlog')}>
+            🎲<span> What should I play?</span>
+          </button>
+          <button onClick={() => setModal('add')}>＋<span> Add</span></button>
+          <button onClick={() => setModal('settings')}>⚙︎<span> Settings</span></button>
+        </nav>
+      </div>
 
       {message && (
-        <div className="toast" onClick={() => setMessage(null)}>{message} <span className="muted">(click to dismiss)</span></div>
+        <div className="toast glass" onClick={() => setMessage(null)}>{message} <span className="muted">(tap to dismiss)</span></div>
       )}
-      {meta.enriching > 0 && <div className="enriching">Fetching covers & stats… {meta.enriching} left</div>}
+      {(syncing || pending > 0) && (
+        <div className="enriching">{syncing ? 'Syncing on GitHub' : 'Waiting for sync'}{pending > 0 && ` · ${pending} games still need covers and details`}</div>
+      )}
 
       <NowPlaying games={games.filter((g) => g.status === 'playing')} onOpen={setSelectedId} />
 
-      <nav className="filters">
-        <button className={`chip${statusFilter === 'all' ? ' active' : ''}`} onClick={() => setStatusFilter('all')}>
+      <nav className="platform-row">
+        <button className={`chip${platformFilter === 'all' ? ' active' : ''}`} onClick={() => setPlatformFilter('all')}>
           All <span className="muted">{games.length}</span>
         </button>
-        {STATUSES.map((s) => (
-          <button key={s.key} className={`chip${statusFilter === s.key ? ' active' : ''}`} onClick={() => setStatusFilter(s.key)}>
-            {s.label} <span className="muted">{counts[s.key]}</span>
+        {platforms.map((p) => (
+          <button key={p} className={`chip${platformFilter === p ? ' active' : ''}`} onClick={() => setPlatformFilter(p)}>
+            <Logo platform={p} size={14} /> {p}
           </button>
         ))}
-      </nav>
-      <nav className="filters">
-        <span className="filter-label">Length</span>
-        {[{ key: 'all', label: 'Any' }, ...LENGTH_BUCKETS, { key: 'unknown', label: 'Unknown' }].map((b) => (
-          <button key={b.key} className={`chip${lengthFilter === b.key ? ' active' : ''}`} onClick={() => setLengthFilter(b.key)}>
-            {b.label} <span className="muted">{games.filter((g) => inLengthBucket(g, b.key)).length}</span>
-          </button>
-        ))}
-        <span className="filter-label view-label">View</span>
-        {VIEWS.map((v) => (
-          <button key={v.key} className={`chip${view === v.key ? ' active' : ''}`} onClick={() => changeView(v.key)}>
-            {v.label}
-          </button>
-        ))}
-        <label className="sort">
-          <span className="filter-label">Sort</span>
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-            {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
-          </select>
-        </label>
       </nav>
 
-      {games.length === 0 ? (
-        <div className="empty">
-          <p>Your shelf is empty.</p>
-          <p className="muted">Add a game, or import your Steam library to get started.</p>
+      <div className="toolbar">
+        <div className="segmented glass">
+          {VIEWS.map((v) => (
+            <button key={v.key} className={view === v.key ? 'active' : ''} onClick={() => changeView(v.key)}>{v.label}</button>
+          ))}
         </div>
+        {view !== 'upnext' && (
+          <button className={`chip filter-toggle${showFilters ? ' active' : ''}`} onClick={() => setShowFilters((s) => !s)}>
+            Filters{(statusFilter !== 'all' || lengthFilter !== 'all' || sortBy !== 'title') && ' •'}
+          </button>
+        )}
+      </div>
+
+      {view !== 'upnext' && (
+        <div className={`filters-panel${showFilters ? ' open' : ''}`}>
+          <div className="chips">
+            <button className={`chip${statusFilter === 'all' ? ' active' : ''}`} onClick={() => setStatusFilter('all')}>Any status</button>
+            {STATUSES.map((s) => (
+              <button key={s.key} className={`chip${statusFilter === s.key ? ' active' : ''}`} onClick={() => setStatusFilter(s.key)}>
+                {s.label} <span className="muted">{counts[s.key]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="chips">
+            <span className="filter-label">Length</span>
+            {[{ key: 'all', label: 'Any' }, ...LENGTH_BUCKETS, { key: 'unknown', label: 'Unknown' }].map((b) => (
+              <button key={b.key} className={`chip${lengthFilter === b.key ? ' active' : ''}`} onClick={() => setLengthFilter(b.key)}>
+                {b.label} <span className="muted">{inScope.filter((g) => inLengthBucket(g, b.key)).length}</span>
+              </button>
+            ))}
+          </div>
+          <div className="chips">
+            <label className="sort">
+              <span className="filter-label">Sort</span>
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
+              </select>
+            </label>
+            {view === 'shelf' && (
+              <>
+                <span className="filter-label">Size</span>
+                <button className={`chip${shelfSize === 'compact' ? ' active' : ''}`} onClick={() => changeShelfSize('compact')}>Small</button>
+                <button className={`chip${shelfSize === 'large' ? ' active' : ''}`} onClick={() => changeShelfSize('large')}>Large</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {games.length === 0 ? (
+        <div className="empty glass">
+          <p>Your shelf is empty.</p>
+          <p className="muted">Add a game, or import Steam or PlayStation from Settings.</p>
+        </div>
+      ) : view === 'upnext' ? (
+        <UpNext games={inScope} onOpen={setSelectedId} />
       ) : (
-        <Shelf games={visible} view={view} highlightId={highlightId} onOpen={setSelectedId} showScore={sortBy === 'rating'} />
+        <Shelf
+          games={visible}
+          view={view === 'covers' ? 'covers' : shelfSize}
+          highlightId={highlightId}
+          onOpen={setSelectedId}
+          showScore={sortBy === 'rating'}
+        />
       )}
 
       {selected && (
         <GameModal
+          key={selected.id}
           game={selected}
           onClose={() => setSelectedId(null)}
           onUpdate={updateGame}
           onRemove={removeGame}
           onRefresh={refreshGame}
+          onRematch={rematchGame}
         />
       )}
-      {modal === 'add' && <AddGame igdbEnabled={meta.igdb} onAdded={load} onClose={() => setModal(null)} />}
+      {modal === 'add' && <AddGame onAdd={addGames} onClose={() => setModal(null)} />}
       {modal === 'picker' && <Picker games={games} onSpin={spin} onClose={() => setModal(null)} />}
+      {modal === 'settings' && (
+        <Settings
+          syncing={syncing}
+          onImport={importFrom}
+          onSync={() => { setModal(null); runSync(); }}
+          onDisconnect={onDisconnect}
+          onClose={() => setModal(null)}
+        />
+      )}
     </div>
   );
 }

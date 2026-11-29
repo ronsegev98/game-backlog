@@ -1,56 +1,42 @@
-import { useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { useState } from 'react';
 import { PLATFORMS } from '../platforms.js';
+import Logo from './Logo.jsx';
 
-export default function AddGame({ igdbEnabled, onAdded, onClose }) {
+// onAdd(titles, platform, ownership) saves the games; covers/times are fetched by the sync job.
+export default function AddGame({ onAdd, onClose }) {
   const [mode, setMode] = useState('one'); // 'one' | 'list'
   const [title, setTitle] = useState('');
   const [list, setList] = useState('');
-  const [picked, setPicked] = useState(null); // IGDB result the user clicked
-  const [results, setResults] = useState([]);
   const [platform, setPlatform] = useState('Switch');
   const [ownership, setOwnership] = useState('physical');
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  // Search IGDB 400ms after the user stops typing.
-  useEffect(() => {
-    if (!igdbEnabled || picked || title.trim().length < 2) {
-      setResults([]);
-      return;
-    }
-    const t = setTimeout(() => api.search(title).then(setResults).catch((e) => setError(e.message)), 400);
-    return () => clearTimeout(t);
-  }, [title, picked, igdbEnabled]);
-
-  const titles = list.split('\n').map((t) => t.trim()).filter(Boolean);
+  const titles = mode === 'one'
+    ? [title.trim()].filter(Boolean)
+    : list.split('\n').map((t) => t.trim()).filter(Boolean);
 
   async function submit(e) {
     e.preventDefault();
     setError(null);
+    setBusy(true);
     try {
-      if (mode === 'one') {
-        await api.add({ title, platform, ownership, igdb_id: picked?.igdb_id, cover_url: picked?.cover_url });
-        // Stay open so you can add the next case from the same pile.
-        setNotice(`Added “${title}” ✓`);
-        setTitle('');
-        setPicked(null);
-      } else {
-        const { added, skipped } = await api.addMany({ titles, platform, ownership });
-        setNotice(`Added ${added} games${skipped ? ` (${skipped} already on the shelf)` : ''} ✓ — covers & times are loading.`);
-        setList('');
-      }
-      onAdded();
+      const { added, skipped } = await onAdd(titles, platform.trim(), ownership);
+      // Stay open so you can add the next case from the same pile.
+      setNotice(`Added ${added === 1 ? `“${titles[0]}”` : `${added} games`}${skipped ? ` (${skipped} already on the shelf)` : ''}. Cover and details arrive in a minute or two.`);
+      setTitle('');
+      setList('');
     } catch (err) {
       setError(err.message);
+    } finally {
+      setBusy(false);
     }
   }
 
-  const canSubmit = platform.trim() && (mode === 'one' ? title.trim() : titles.length);
-
   return (
     <div className="backdrop" onClick={onClose}>
-      <form className="modal add-modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+      <form className="modal glass add-modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <button type="button" className="close" onClick={onClose} aria-label="Close">×</button>
         <h2>Add games</h2>
 
@@ -59,74 +45,39 @@ export default function AddGame({ igdbEnabled, onAdded, onClose }) {
           <button type="button" className={`chip${mode === 'list' ? ' active' : ''}`} onClick={() => setMode('list')}>Paste a list</button>
         </div>
 
-        <div className="edit-row">
-          <label>
-            Platform
-            <input list="add-platforms" value={platform} onChange={(e) => setPlatform(e.target.value)} />
-            <datalist id="add-platforms">
-              {Object.keys(PLATFORMS).map((p) => <option key={p} value={p} />)}
-            </datalist>
-          </label>
-          <label>
-            Copy
-            <select value={ownership} onChange={(e) => setOwnership(e.target.value)}>
-              <option value="physical">Physical</option>
-              <option value="digital">Digital</option>
-            </select>
-          </label>
-        </div>
-
         {mode === 'one' ? (
-          <>
-            <input
-              autoFocus
-              placeholder="Game title…"
-              value={title}
-              onChange={(e) => { setTitle(e.target.value); setPicked(null); setNotice(null); }}
-            />
-            {!igdbEnabled && (
-              <p className="muted small">Tip: add IGDB keys to <code>.env</code> to search with cover art.</p>
-            )}
-            {results.length > 0 && (
-              <div className="search-results">
-                {results.map((r) => (
-                  <button
-                    type="button"
-                    key={r.igdb_id}
-                    className="result"
-                    onClick={() => { setPicked(r); setTitle(r.title); setResults([]); }}
-                  >
-                    {r.cover_url ? <img src={r.cover_url} alt="" /> : <div className="no-cover small" />}
-                    <span>
-                      {r.title} {r.release_year && <span className="muted">({r.release_year})</span>}
-                      <small className="muted">{r.platforms.join(', ')}</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {picked?.cover_url && <img className="picked-cover" src={picked.cover_url} alt="" />}
-          </>
+          <input autoFocus placeholder="Metroid Dread" value={title} onChange={(e) => { setTitle(e.target.value); setNotice(null); }} />
         ) : (
           <>
             <textarea
               autoFocus
-              rows={9}
-              placeholder={'One title per line, e.g.\nSuper Mario Odyssey\nMetroid Dread\nAnimal Crossing: New Horizons'}
+              rows={8}
+              placeholder={'One title per line\nSuper Mario Odyssey\nMetroid Dread\nAnimal Crossing: New Horizons'}
               value={list}
               onChange={(e) => { setList(e.target.value); setNotice(null); }}
             />
             <p className="muted small">
-              Tip: on Switch, open <b>System Settings → Data Management → Manage Software</b> to see everything installed,
-              or snap a photo of your shelf and type the spines. Covers and times are matched automatically.
+              On Switch, <b>System Settings → Data Management → Manage Software</b> lists everything installed.
             </p>
           </>
         )}
 
+        <div className="chips">
+          {Object.keys(PLATFORMS).map((p) => (
+            <button type="button" key={p} className={`chip${platform === p ? ' active' : ''}`} onClick={() => setPlatform(p)}>
+              <Logo platform={p} size={13} /> {p}
+            </button>
+          ))}
+        </div>
+        <div className="chips">
+          <button type="button" className={`chip${ownership === 'physical' ? ' active' : ''}`} onClick={() => setOwnership('physical')}>Physical</button>
+          <button type="button" className={`chip${ownership === 'digital' ? ' active' : ''}`} onClick={() => setOwnership('digital')}>Digital</button>
+        </div>
+
         {notice && <p className="notice">{notice}</p>}
         {error && <p className="error">{error}</p>}
-        <button className="primary" disabled={!canSubmit}>
-          {mode === 'one' ? 'Put it on the shelf' : `Put ${titles.length || ''} on the shelf`}
+        <button className="primary" disabled={busy || !titles.length}>
+          {busy ? 'Saving…' : mode === 'one' ? 'Put it on the shelf' : `Put ${titles.length || ''} on the shelf`}
         </button>
       </form>
     </div>

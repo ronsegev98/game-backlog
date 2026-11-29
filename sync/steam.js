@@ -29,15 +29,24 @@ export async function searchStore(title) {
   return (await res.json()).items ?? [];
 }
 
+// Steam's /appreviews endpoint now redirects to the homepage, so add up the monthly
+// thumbs up/down from the review chart instead (same totals Steam shows on the store page).
 export async function getReviewSummary(appid) {
-  const res = await fetch(
-    `https://store.steampowered.com/appreviews/${appid}?json=1&language=all&purchase_type=all&num_per_page=0`,
-  );
+  const res = await fetch(`https://store.steampowered.com/appreviewhistogram/${appid}?l=english&review_score_preference=0`);
   if (!res.ok) return null;
-  const s = (await res.json()).query_summary;
-  if (!s?.total_reviews) return null;
-  return {
-    steam_review_pct: Math.round((s.total_positive / s.total_reviews) * 100),
-    steam_review_desc: s.review_score_desc,
-  };
+  const rollups = (await res.json()).results?.rollups ?? [];
+  const up = rollups.reduce((n, r) => n + r.recommendations_up, 0);
+  const total = up + rollups.reduce((n, r) => n + r.recommendations_down, 0);
+  if (total < 10) return null; // Steam doesn't rate games with fewer than 10 reviews
+  const pct = Math.round((up / total) * 100);
+  return { steam_review_pct: pct, steam_review_desc: reviewLabel(pct, total) };
+}
+
+// Steam's own wording for a score.
+export function reviewLabel(pct, total) {
+  if (pct >= 80) return total >= 500 && pct >= 95 ? 'Overwhelmingly Positive' : total >= 50 ? 'Very Positive' : 'Positive';
+  if (pct >= 70) return 'Mostly Positive';
+  if (pct >= 40) return 'Mixed';
+  if (pct >= 20) return 'Mostly Negative';
+  return total >= 500 ? 'Overwhelmingly Negative' : total >= 50 ? 'Very Negative' : 'Negative';
 }

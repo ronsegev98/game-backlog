@@ -1,38 +1,12 @@
-// Fills in covers, ratings and play times for games, one at a time in the background.
-// Sequential + a small pause keeps us under IGDB/HLTB rate limits on big Steam imports.
+// Finds cover, ratings and play times for one game. Returns the fields to update.
+// Each source is optional: if its keys are missing or it fails, the others still run.
 
-import { findBySteamAppid, getGame, updateGame } from './db.js';
 import * as igdb from './igdb.js';
 import * as hltb from './hltb.js';
 import * as steam from './steam.js';
 import { normalize } from './text.js';
 
 const PC_PLATFORMS = new Set(['PC', 'Steam']);
-
-const queue = [];
-let running = false;
-
-export const pendingCount = () => queue.length + (running ? 1 : 0);
-
-export function enqueue(...ids) {
-  for (const id of ids) if (!queue.includes(id)) queue.push(id);
-  run();
-}
-
-async function run() {
-  if (running) return;
-  running = true;
-  while (queue.length) {
-    const id = queue.shift();
-    try {
-      await enrichGame(id);
-    } catch (err) {
-      console.error(`Enrich failed for game ${id}:`, err.message);
-    }
-    await new Promise((r) => setTimeout(r, 700));
-  }
-  running = false;
-}
 
 // Each source is independent: one failing (or not configured) doesn't block the others.
 async function attempt(label, fn) {
@@ -44,9 +18,8 @@ async function attempt(label, fn) {
   }
 }
 
-async function enrichGame(id) {
-  const game = getGame(id);
-  if (!game) return;
+// steamAppidTaken(id): true if another game in the library already has that Steam app id.
+export async function enrichGame(game, { steamAppidTaken }) {
   const updates = {};
 
   if (igdb.igdbConfigured()) {
@@ -65,7 +38,7 @@ async function enrichGame(id) {
     const items = await attempt('steam-search', () => steam.searchStore(game.title.replace(/[™®©]/g, '')));
     appid = items?.find((i) => normalize(i.name) === normalize(game.title))?.id ?? null;
     // steam_appid is unique; if you also own it via Steam import, use the id without storing it.
-    if (appid && !findBySteamAppid(appid)) updates.steam_appid = appid;
+    if (appid && !steamAppidTaken(appid)) updates.steam_appid = appid;
   }
   if (!updates.cover_url && !game.cover_url && appid) {
     updates.cover_url = steam.steamCover(appid);
@@ -77,6 +50,7 @@ async function enrichGame(id) {
     Object.assign(updates, await attempt('steam', () => steam.getReviewSummary(appid)));
   }
 
+  if (game.cover_locked) delete updates.cover_url;
   updates.enriched_at = new Date().toISOString();
-  updateGame(id, updates);
+  return updates;
 }

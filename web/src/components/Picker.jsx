@@ -21,7 +21,7 @@ export default function Picker({ games, onSpin, onClose }) {
 
   return (
     <div className="backdrop" onClick={onClose}>
-      <div className="modal picker-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal glass picker-modal" onClick={(e) => e.stopPropagation()}>
         <button className="close" onClick={onClose} aria-label="Close">×</button>
         <h2>🎲 What should I play?</h2>
         <p className="muted">Picks from your <b>backlog</b>.</p>

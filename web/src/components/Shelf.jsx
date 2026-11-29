@@ -1,7 +1,8 @@
 import { bestScore, platformStyle } from '../platforms.js';
+import Logo from './Logo.jsx';
 
 export function Spine({ game, highlighted, onOpen, showScore }) {
-  const { color, height } = platformStyle(game.platform);
+  const { band, height } = platformStyle(game.platform);
   const physical = game.ownership === 'physical';
   const score = bestScore(game);
   const footText = showScore
@@ -11,11 +12,11 @@ export function Spine({ game, highlighted, onOpen, showScore }) {
     <button
       id={`spine-${game.id}`}
       className={`spine status-${game.status}${highlighted ? ' highlighted' : ''}`}
-      style={{ '--band': color, height: `calc(${height}px * var(--spine-scale))` }}
+      style={{ '--band': band, height: `calc(${height}px * var(--spine-scale))` }}
       onClick={() => onOpen(game.id)}
       title={game.title}
     >
-      <span className="spine-band">{game.platform}</span>
+      <span className="spine-band"><Logo platform={game.platform} size={14} /></span>
       <span
         className="spine-art"
         style={game.cover_url ? { backgroundImage: `url(${game.cover_url})` } : undefined}
@@ -53,23 +54,26 @@ export function CoverTile({ game, highlighted, onOpen }) {
   );
 }
 
-// Everything sits on one shelf unit (like a real shelf); a divider card starts each platform.
-// Games keep their sort order inside each platform; platforms stay alphabetical.
+// One shelf per system, each glowing in that system's colours. Games keep their sort order;
+// systems are alphabetical.
 export function Shelf({ games, view, highlightId, onOpen, showScore }) {
   const Item = view === 'covers' ? CoverTile : Spine;
   const groups = Object.entries(Object.groupBy(games, (g) => g.platform))
     .sort(([a], [b]) => a.localeCompare(b));
-  return (
-    <div className={`shelf-unit view-${view}`}>
-      {groups.flatMap(([platform, list]) => [
-        <div key={`divider-${platform}`} className="divider" style={{ '--band': platformStyle(platform).color }}>
-          <span>{platform}</span>
-          <small>{list.length}</small>
-        </div>,
-        ...list.map((g) => (
-          <Item key={g.id} game={g} highlighted={g.id === highlightId} onOpen={onOpen} showScore={showScore} />
-        )),
-      ])}
-    </div>
-  );
+  return groups.map(([platform, list]) => {
+    const { tint } = platformStyle(platform);
+    return (
+      <section key={platform} className="shelf" style={{ '--t1': tint[0], '--t2': tint[1] }}>
+        <h2 className="shelf-label">
+          <span className="shelf-logo"><Logo platform={platform} size={15} /></span>
+          {platform} <span className="muted">{list.length}</span>
+        </h2>
+        <div className={`shelf-unit view-${view}`}>
+          {list.map((g) => (
+            <Item key={g.id} game={g} highlighted={g.id === highlightId} onOpen={onOpen} showScore={showScore} />
+          ))}
+        </div>
+      </section>
+    );
+  });
 }

@@ -1,0 +1,52 @@
+# Lives in your PRIVATE library repo. Runs the Backlog Shelf sync job:
+#   - when the app asks (you added a game, pressed Import, or "Fetch missing details")
+#   - once a day, to pick up new Steam/PlayStation games and playtime
+# Your keys are stored as repo secrets (Settings → Secrets and variables → Actions); any you skip are just ignored.
+name: Sync library
+
+on:
+  workflow_dispatch:
+    inputs:
+      import:
+        description: Import from steam, psn, all, or none
+        default: none
+  schedule:
+    - cron: '23 4 * * *' # every day at 04:23 UTC
+
+permissions:
+  contents: write # lets the job save library.json back to this repo
+
+concurrency:
+  group: sync # one run at a time; extra requests wait their turn
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: data
+      - uses: actions/checkout@v4
+        with:
+          repository: ronsegev98/game-backlog # the public app code
+          path: app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --omit=dev
+        working-directory: app
+      - run: |
+          git config user.name "backlog-sync"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        working-directory: data
+      - run: node app/sync/run.js --library data/library.json --import "${{ github.event_name == 'schedule' && 'all' || inputs.import }}"
+        env:
+          IGDB_CLIENT_ID: ${{ secrets.IGDB_CLIENT_ID }}
+          IGDB_CLIENT_SECRET: ${{ secrets.IGDB_CLIENT_SECRET }}
+          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
+          STEAM_ID: ${{ secrets.STEAM_ID }}
+          PSN_NPSSO: ${{ secrets.PSN_NPSSO }}

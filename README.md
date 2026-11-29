@@ -1,50 +1,105 @@
 # Backlog Shelf
 
-A personal game-backlog manager that looks like a real game shelf. Every game you own,
-across Steam, Switch, 3DS, PS5 and the rest, sits on the shelf as a case spine with cover art.
+Your game backlog across Switch, 3DS, PlayStation, Steam and PC, shown as a real shelf of game cases
+(or as covers, or as an "Up next" list). Works on your phone and computer, with your library stored
+privately on GitHub.
 
-- **Shelf view**: one shelf unit with a divider per platform. Click a spine to pull the case out and see details.
-- **Statuses**: Backlog / Playing / Beaten / Dropped. "Playing" games go face-out on the *Now Playing* stand.
-- **What should I play?**: filter by platform, available time and review score, then spin the shelf.
-- **Auto data**: cover art and critic/user scores from IGDB, play times from HowLongToBeat, and review % from Steam.
-- **Steam import**: pulls your whole Steam library, including your playtime.
-- **PlayStation import**: PS4/PS5 games you've played (with playtime) plus digital purchases you haven't started.
-- **Paste a list**: add a whole pile at once (e.g. your Switch or 3DS shelf), one title per line.
-- **Views**: Compact spines, Large spines, or face-out Covers.
+- **Shelf / Covers / Up next** views; switch any time. Up next suggests quick wins, top rated, and games you've started.
+- **Statuses**: Backlog, Playing, Beaten, Dropped. "Playing" games sit face-out on the *Now Playing* stand.
+- **What should I play?**: filter by system, available time and review score, then spin the shelf.
+- **Auto details**: cover art and scores from IGDB, play times from HowLongToBeat, review % from Steam.
+- **Imports**: Steam and PlayStation libraries, with playtime, refreshed daily.
+- **Add by hand**: one game or a pasted list (handy for Switch and 3DS). Wrong match? "Wrong game or cover?" fixes it.
 
-## Setup
+## How it works
 
-Requires Node.js 22.13+ (uses the built-in `node:sqlite`).
+```
+ Phone / computer                     GitHub
+┌──────────────────┐   your token   ┌──────────────────────────────────────────┐
+│ Backlog Shelf app│ ─────────────► │ game-backlog-data  (PRIVATE)              │
+│ (GitHub Pages)   │  read / save   │   library.json   ← your whole library     │
+└──────────────────┘                │   sync job       ← fetches covers, times, │
+                                    │                    imports Steam/PSN      │
+                                    └──────────────────────────────────────────┘
+```
+
+- **game-backlog** (this repo, public): the app's code. Every push publishes it to
+  `https://ronsegev98.github.io/game-backlog/`. It contains no personal data.
+- **game-backlog-data** (private): your `library.json`, plus a GitHub Actions job (`sync.yml`) that
+  uses your keys (stored as GitHub secrets) to fetch details and run imports. Only you can see it.
+
+Changing a status saves straight to the private repo. Adding a game or importing starts the sync job,
+and covers appear a minute or two later.
+
+## One-time setup
+
+1. **Create the private library repo.** On GitHub, create a new **private** repository named
+   `game-backlog-data`, then upload the two files from this repo's [`data-template/`](data-template)
+   folder (`library.json` and `.github/workflows/sync.yml`, keeping that folder path).
+2. **Add your keys as secrets** in `game-backlog-data` → Settings → Secrets and variables → Actions →
+   *New repository secret*. Add any of these (skipped ones are just ignored):
+
+   | Secret | What it's for | Where to get it |
+   | --- | --- | --- |
+   | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | covers, scores | [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps): register an app (redirect URL `https://localhost`, category *Application Integration*, type *Confidential*) |
+   | `STEAM_API_KEY`, `STEAM_ID` | Steam import | [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey); your 17-digit ID from [steamid.io](https://steamid.io). Set your Steam profile's *Game details* to Public. |
+   | `PSN_NPSSO` | PlayStation import | Sign in at playstation.com, then open [ca.account.sony.com/api/v1/ssocookie](https://ca.account.sony.com/api/v1/ssocookie) and copy the `npsso` value. Expires every ~2 months. |
+
+3. **Turn on GitHub Pages** for this repo: Settings → Pages → Source: **GitHub Actions**.
+4. **Create a token for the app.** GitHub → Settings → Developer settings → Personal access tokens →
+   **Fine-grained tokens** → *Generate new token*:
+   - Repository access: **Only select repositories** → `game-backlog-data`
+   - Permissions: **Contents: Read and write**, **Actions: Read and write**
+   - Expiration: as long as you like (you'll make a new one when it expires)
+
+   Copy the token (starts with `github_pat_`). Treat it like a password.
+5. Open the app, paste the token, and you're in. Settings → *Import Steam* / *Import PlayStation* to fill your shelf.
+
+## Install it on your phone
+
+The app installs to your home screen and opens full-screen like a normal app (no App Store needed).
+
+### iPhone (Safari)
+
+1. Open `https://ronsegev98.github.io/game-backlog/` in **Safari** (other browsers can't install it).
+2. Tap the **Share** button (square with an arrow), scroll down, and tap **Add to Home Screen**, then **Add**.
+3. Open **Backlog** from your home screen and paste your token once.
+   iPhone keeps home-screen apps separate from Safari, so you connect again here even if you already did in Safari.
+
+### Android (Chrome)
+
+1. Open `https://ronsegev98.github.io/game-backlog/` in **Chrome**.
+2. Tap the **⋮** menu, then **Add to Home screen** (or **Install app**), then **Install**.
+3. Open **Backlog** from your home screen or app drawer and paste your token once.
+
+## Sharing with friends
+
+Everyone uses the same app link, but each person connects it to their **own** private library repo, so
+nobody sees anyone else's games. A friend follows *One-time setup* with their own GitHub account (their own
+`game-backlog-data` repo, keys and token), then types their repo name on the connect screen.
+
+## Renewing tokens
+
+- **App token expired** ("GitHub rejected the token"): create a new one (step 4), then Settings → Disconnect and connect again.
+- **PlayStation import says "login failed"**: get a new `npsso` value and update the `PSN_NPSSO` secret.
+
+## Development
 
 ```bash
 npm install
-cp .env.example .env   # then fill in the keys you have (see comments in the file)
-npm run dev
+npm run dev          # the app at http://localhost:5173 (uses your real GitHub library)
+npm run build        # what GitHub Pages publishes
+npm run sync -- --library path/to/library.json   # run the sync job locally (keys from .env)
 ```
-
-Open http://localhost:5173.
-
-## How it's built
 
 | Part | Where |
 | --- | --- |
-| API server (Express) + dev server for the UI (Vite) | `server/index.js` |
-| Database (a single SQLite file at `data/backlog.db`) | `server/db.js` |
-| Background fetching of covers/ratings/times | `server/enrich.js` |
-| Data sources | `server/igdb.js`, `server/hltb.js`, `server/steam.js` |
-| React UI | `web/src/` |
+| App (React) | `web/src/` (`store.js` talks to GitHub) |
+| Sync job: details and imports | `sync/run.js`, `sync/enrich.js` |
+| Data sources | `sync/igdb.js`, `sync/hltb.js`, `sync/steam.js`, `sync/psn.js` |
+| Library format shared by both | `shared/library.js` |
+| Private repo template | `data-template/` |
 
-### Fixing wrong matches
-
-Older versions sometimes matched a game to the wrong IGDB entry (a fan game or port), giving it the wrong cover.
-Run this once to re-match everything, then restart `npm run dev`:
-
-```bash
-npm run rematch
-```
-
-PlayStation also has no official API. The import uses [psn-api](https://github.com/achievements-app/psn-api)
-and a login token (`PSN_NPSSO`) that expires every ~2 months; see `.env.example` for how to get a new one.
-
-HowLongToBeat has no official API. `server/hltb.js` mimics their website's own search call.
-If play times stop appearing, that file probably needs updating.
+HowLongToBeat and PlayStation have no official APIs: `sync/hltb.js` mimics HowLongToBeat's website and
+the PlayStation import uses [psn-api](https://github.com/achievements-app/psn-api). If times or PSN imports
+stop working, those are the files to update.

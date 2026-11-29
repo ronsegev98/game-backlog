@@ -1,0 +1,99 @@
+// Runs in GitHub Actions inside your private data repo (see data-repo/.github/workflows/sync.yml).
+//   node sync/run.js --library ../data/library.json [--import steam|psn|all]
+// 1. Optionally imports your Steam / PlayStation library (new games + updated playtime).
+// 2. Fetches cover, scores and play times for every game that doesn't have them yet.
+// Changes are committed and pushed in small batches, so covers appear while it's still running.
+
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { addGame, sameTitle } from '../shared/library.js';
+import { enrichGame } from './enrich.js';
+import * as steam from './steam.js';
+import * as psn from './psn.js';
+
+const { values: args } = parseArgs({
+  options: { library: { type: 'string', default: 'library.json' }, import: { type: 'string', default: 'none' } },
+});
+const file = resolve(args.library);
+const repoDir = dirname(file);
+const BATCH = 20;
+
+const git = (...a) => execFileSync('git', a, { cwd: repoDir, encoding: 'utf8', stdio: 'pipe' });
+const load = () => JSON.parse(readFileSync(file, 'utf8'));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// You may edit the library on your phone while this runs. So every save starts from the newest
+// version on GitHub, re-applies our change, and retries if your edit landed in between.
+function commit(message, apply) {
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    git('fetch', '-q', 'origin', 'main');
+    git('reset', '-q', '--hard', 'origin/main');
+    const lib = load();
+    apply(lib);
+    writeFileSync(file, JSON.stringify(lib, null, 2) + '\n');
+    git('add', basename(file));
+    try {
+      git('diff', '--cached', '--quiet');
+      return; // nothing changed
+    } catch { /* there are changes to commit */ }
+    git('commit', '-q', '-m', message);
+    try {
+      git('push', '-q', 'origin', 'HEAD:main');
+      return;
+    } catch {
+      console.warn(`Push rejected (library changed meanwhile), retry ${attempt}/5`);
+    }
+  }
+  throw new Error('Could not save the library after 5 attempts');
+}
+
+async function importFrom(kind) {
+  if (kind === 'steam' && !steam.steamConfigured()) return console.log('Steam: no keys, skipping');
+  if (kind === 'psn' && !psn.psnConfigured()) return console.log('PlayStation: no PSN_NPSSO, skipping');
+  const owned = kind === 'steam'
+    ? (await steam.getOwnedGames()).map((g) => ({ ...g, platform: 'Steam', ownership: 'digital' }))
+    : await psn.getLibrary();
+  let added = 0;
+  commit(`Import ${kind}`, (lib) => {
+    added = 0;
+    for (const g of owned) {
+      const existing = lib.games.find((x) => (kind === 'steam'
+        ? x.steam_appid === g.steam_appid
+        : x.platform === g.platform && sameTitle(x.title, g.title)));
+      if (existing) {
+        if (g.playtime_hours != null) existing.playtime_hours = g.playtime_hours;
+      } else {
+        addGame(lib, g);
+        added++;
+      }
+    }
+  });
+  console.log(`${kind}: ${owned.length} games found, ${added} new`);
+}
+
+async function enrichPending() {
+  const lib = load();
+  const pending = lib.games.filter((g) => !g.enriched_at);
+  console.log(`${pending.length} games need covers/details`);
+  for (let i = 0; i < pending.length; i += BATCH) {
+    const results = new Map();
+    for (const game of pending.slice(i, i + BATCH)) {
+      const steamAppidTaken = (id) => lib.games.some((x) => x.steam_appid === id && x.id !== game.id);
+      results.set(game.id, await enrichGame(game, { steamAppidTaken }));
+      await sleep(700); // stay under IGDB / HowLongToBeat rate limits
+    }
+    commit(`Fetch details for ${results.size} games`, (latest) => {
+      for (const [id, updates] of results) {
+        const game = latest.games.find((g) => g.id === id);
+        if (game) Object.assign(game, updates); // skip games you deleted meanwhile
+      }
+    });
+    console.log(`Saved ${Math.min(i + BATCH, pending.length)}/${pending.length}`);
+  }
+}
+
+const kinds = args.import === 'all' ? ['steam', 'psn'] : args.import === 'none' ? [] : [args.import];
+for (const kind of kinds) await importFrom(kind);
+await enrichPending();

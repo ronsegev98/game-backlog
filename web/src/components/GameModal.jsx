@@ -1,4 +1,6 @@
-import { PLATFORMS, STATUSES } from '../platforms.js';
+import { useState } from 'react';
+import { PLATFORMS, STATUSES, platformStyle } from '../platforms.js';
+import Logo from './Logo.jsx';
 
 const Stat = ({ label, value, suffix = '' }) => (
   <div className="stat">
@@ -7,11 +9,14 @@ const Stat = ({ label, value, suffix = '' }) => (
   </div>
 );
 
-export default function GameModal({ game, onClose, onUpdate, onRemove, onRefresh }) {
+export default function GameModal({ game, onClose, onUpdate, onRemove, onRefresh, onRematch }) {
   const q = encodeURIComponent(game.title);
+  const [matchAs, setMatchAs] = useState(game.title);
+  const [coverLink, setCoverLink] = useState('');
+  const { tint } = platformStyle(game.platform);
   return (
     <div className="backdrop" onClick={onClose}>
-      <div className="modal game-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal glass game-modal" onClick={(e) => e.stopPropagation()} style={{ '--t1': tint[0], '--t2': tint[1] }}>
         <button className="close" onClick={onClose} aria-label="Close">×</button>
         <div className="case-out">
           {game.cover_url ? <img src={game.cover_url} alt="" /> : <div className="no-cover big">{game.title}</div>}
@@ -19,6 +24,8 @@ export default function GameModal({ game, onClose, onUpdate, onRemove, onRefresh
         <div className="details">
           <h2>{game.title}</h2>
           <p className="muted">
+            <Logo platform={game.platform} size={13} /> {game.platform}
+            {' · '}
             {[game.release_year, game.genres].filter(Boolean).join(' · ')}
             {!game.enriched_at && ' · fetching details…'}
           </p>
@@ -82,7 +89,26 @@ export default function GameModal({ game, onClose, onUpdate, onRemove, onRefresh
             {game.steam_appid && <a href={`https://store.steampowered.com/app/${game.steam_appid}`} target="_blank" rel="noreferrer">Steam ↗</a>}
           </div>
 
-          <div className="actions">
+          <details className="fix-match">
+            <summary>Wrong game or cover?</summary>
+            <p className="muted small">Search again under another name (this also renames it on your shelf):</p>
+            <div className="inline-form">
+              <input value={matchAs} onChange={(e) => setMatchAs(e.target.value)} />
+              <button disabled={!matchAs.trim()} onClick={() => onRematch(game.id, matchAs.trim())}>Match again</button>
+            </div>
+            <p className="muted small">Or use your own cover (paste an image link, e.g. from a store page):</p>
+            <div className="inline-form">
+              <input value={coverLink} onChange={(e) => setCoverLink(e.target.value)} placeholder="https://…/cover.jpg" />
+              <button
+                disabled={!/^https:\/\//.test(coverLink.trim())}
+                onClick={() => { onUpdate(game.id, { cover_url: coverLink.trim(), cover_locked: true }); setCoverLink(''); }}
+              >
+                Use cover
+              </button>
+            </div>
+          </details>
+
+          <div className="modal-actions">
             <button className="ghost" onClick={() => onRefresh(game.id)}>↻ Refresh data</button>
             <button
               className="ghost danger"
