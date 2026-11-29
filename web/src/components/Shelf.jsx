@@ -1,4 +1,4 @@
-import { bestScore, platformStyle } from '../platforms.js';
+import { bestScore, platformStyle, systemOrder } from '../platforms.js';
 import Logo from './Logo.jsx';
 
 export function Spine({ game, highlighted, picked, onOpen, showScore }) {
@@ -54,25 +54,31 @@ export function CoverTile({ game, highlighted, picked, onOpen }) {
   );
 }
 
-// One shelf per system, each glowing in that system's colours. Games keep their sort order;
-// systems are alphabetical.
-export function Shelf({ games, view, highlightId, picked, onOpen, showScore }) {
+// One shelf per system, each glowing in that system's colours. Games keep their sort order.
+// Tapping a system's header collapses or expands its shelf.
+export function Shelf({ games, view, highlightId, picked, onOpen, showScore, collapsed, onToggle }) {
   const Item = view === 'covers' ? CoverTile : Spine;
   const groups = Object.entries(Object.groupBy(games, (g) => g.platform))
-    .sort(([a], [b]) => a.localeCompare(b));
+    .sort(([a], [b]) => systemOrder(a, b));
   return groups.map(([platform, list]) => {
     const { tint } = platformStyle(platform);
+    const isCollapsed = collapsed.has(platform);
     return (
-      <section key={platform} className="shelf" style={{ '--t1': tint[0], '--t2': tint[1] }}>
+      <section key={platform} className={`shelf${isCollapsed ? ' collapsed' : ''}`} style={{ '--t1': tint[0], '--t2': tint[1] }}>
         <h2 className="shelf-label">
-          <span className="shelf-logo"><Logo platform={platform} size={15} /></span>
-          {platform} <span className="muted">{list.length}</span>
+          <button className="shelf-toggle" onClick={() => onToggle(platform)} aria-expanded={!isCollapsed}>
+            <span className="shelf-logo"><Logo platform={platform} size={15} /></span>
+            {platform} <span className="muted">{list.length}</span>
+            <span className="chevron" aria-hidden="true">▾</span>
+          </button>
         </h2>
-        <div className={`shelf-unit view-${view}`}>
-          {list.map((g) => (
-            <Item key={g.id} game={g} highlighted={g.id === highlightId} picked={picked.has(g.id)} onOpen={onOpen} showScore={showScore} />
-          ))}
-        </div>
+        {!isCollapsed && (
+          <div className={`shelf-unit view-${view}`}>
+            {list.map((g) => (
+              <Item key={g.id} game={g} highlighted={g.id === highlightId} picked={picked.has(g.id)} onOpen={onOpen} showScore={showScore} />
+            ))}
+          </div>
+        )}
       </section>
     );
   });

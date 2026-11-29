@@ -30,6 +30,10 @@ const FALLBACK = { band: '#6b5b95', height: 220, tint: ['#6b5b95', '#c3a6ff'], i
 
 export const platformStyle = (name) => PLATFORMS[name] ?? FALLBACK;
 
+// Display order for systems (chips and shelves): alphabetical, except PS4, which always goes last.
+const LAST = ['PS4'];
+export const systemOrder = (a, b) => (LAST.includes(a) - LAST.includes(b)) || a.localeCompare(b);
+
 // "Aurora" colours when no single system is selected.
 export const ALL_TINT = ['#7c3aed', '#22d3ee', '#a78bfa'];
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addGame, sameTitle } from '../../shared/library.js';
 import { forgetConnection, getConnection, isSyncRunning, loadLibrary, mutate, startSync } from './store.js';
-import { ALL_TINT, LENGTH_BUCKETS, SORTS, STATUSES, inLengthBucket, platformStyle } from './platforms.js';
+import { ALL_TINT, LENGTH_BUCKETS, SORTS, STATUSES, inLengthBucket, platformStyle, systemOrder } from './platforms.js';
 import { Shelf } from './components/Shelf.jsx';
 import Logo from './components/Logo.jsx';
 import Brand from './components/Brand.jsx';
@@ -30,6 +30,14 @@ function readPref(key, allowed, fallback) {
     return fallback;
   }
 }
+function readCollapsed() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem('collapsed') ?? '[]'));
+  } catch {
+    return new Set();
+  }
+}
+
 function savePref(key, value) {
   try { localStorage.setItem(key, value); } catch { /* not saved; fine */ }
 }
@@ -60,6 +68,7 @@ function Library({ onDisconnect }) {
   const [view, setView] = useState(() => readPref('view', ['shelf', 'covers', 'upnext'], 'shelf'));
   const [shelfSize, setShelfSize] = useState(() => readPref('shelfSize', ['compact', 'large'], 'compact'));
   const [showFilters, setShowFilters] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => readCollapsed()); // systems whose shelf is folded away
   const filtersRef = useRef(null);
 
   // Close the Filters popover when you click anywhere outside it.
@@ -234,11 +243,21 @@ function Library({ onDisconnect }) {
   }
 
   function changeView(key) { setView(key); savePref('view', key); }
+
+  function toggleSystem(platform) {
+    setCollapsed((cur) => {
+      const next = new Set(cur);
+      if (next.has(platform)) next.delete(platform);
+      else next.add(platform);
+      savePref('collapsed', JSON.stringify([...next]));
+      return next;
+    });
+  }
   function changeShelfSize(key) { setShelfSize(key); savePref('shelfSize', key); }
 
   if (games === null) return <div className="connect"><p className="muted">Loading your library…</p></div>;
 
-  const platforms = [...new Set(games.map((g) => g.platform))].sort();
+  const platforms = [...new Set(games.map((g) => g.platform))].sort(systemOrder);
   const tint = platformFilter === 'all' ? ALL_TINT : [...platformStyle(platformFilter).tint, platformStyle(platformFilter).tint[0]];
   const q = query.trim().toLowerCase();
   const shown = games.filter((g) => !g.hidden);
@@ -379,6 +398,8 @@ function Library({ onDisconnect }) {
           highlightId={highlightId}
           picked={picked}
           onOpen={openGame}
+          collapsed={highlightId ? new Set() : collapsed} // open every shelf while the spin runs
+          onToggle={toggleSystem}
           showScore={sortBy === 'rating'}
         />
       )}
