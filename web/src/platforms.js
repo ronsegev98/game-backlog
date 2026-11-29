@@ -27,8 +27,8 @@ const FALLBACK = { band: '#6b5b95', height: 220, tint: ['#6b5b95', '#c3a6ff'], i
 
 export const platformStyle = (name) => PLATFORMS[name] ?? FALLBACK;
 
-// Background glow when no single system is selected.
-export const ALL_TINT = ['#e60012', '#0070d1', '#66c0f4'];
+// "Aurora" colours when no single system is selected.
+export const ALL_TINT = ['#7c3aed', '#22d3ee', '#a78bfa'];
 
 export const STATUSES = [
   { key: 'backlog', label: 'Backlog' },

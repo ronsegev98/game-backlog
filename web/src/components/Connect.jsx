@@ -1,3 +1,4 @@
+import Brand from './Brand.jsx';
 import { useState } from 'react';
 import { getConnection, loadLibrary, saveConnection } from '../store.js';
 
@@ -28,7 +29,7 @@ export default function Connect({ onConnected }) {
     <div className="connect">
       <div className="glow" aria-hidden="true"><span /><span /><span /></div>
       <form className="glass connect-card" onSubmit={submit}>
-        <h1>Backlog<span>Shelf</span></h1>
+        <Brand />
         <p className="muted">Connect this device to your private library on GitHub. You only do this once per device.</p>
         <label>
           Library repo

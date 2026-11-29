@@ -4,6 +4,7 @@ import { forgetConnection, getConnection, isSyncRunning, loadLibrary, mutate, st
 import { ALL_TINT, LENGTH_BUCKETS, SORTS, STATUSES, inLengthBucket, platformStyle } from './platforms.js';
 import { Shelf } from './components/Shelf.jsx';
 import Logo from './components/Logo.jsx';
+import Brand from './components/Brand.jsx';
 import NowPlaying from './components/NowPlaying.jsx';
 import GameModal from './components/GameModal.jsx';
 import AddGame from './components/AddGame.jsx';
@@ -205,7 +206,7 @@ function Library({ onDisconnect }) {
           from pinning to the bottom of the screen on phones. */}
       <div className="top">
         <header className="topbar glass">
-          <h1>Backlog<span>Shelf</span></h1>
+          <Brand />
           <input className="search" placeholder="Find a game" value={query} onChange={(e) => setQuery(e.target.value)} />
         </header>
         <nav className="actions glass">
