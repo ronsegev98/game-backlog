@@ -1,4 +1,4 @@
-export default function NowPlaying({ games, onOpen }) {
+export default function NowPlaying({ games, onOpen, picked }) {
   return (
     <section className="now-playing">
       <h2>Now Playing</h2>
@@ -7,7 +7,7 @@ export default function NowPlaying({ games, onOpen }) {
       ) : (
         <div className="stand">
           {games.map((g) => (
-            <button key={g.id} className="face-out" onClick={() => onOpen(g.id)} title={g.title}>
+            <button key={g.id} className={`face-out${picked.has(g.id) ? ' picked' : ''}`} onClick={() => onOpen(g.id)} title={g.title}>
               {g.cover_url ? <img src={g.cover_url} alt="" /> : <div className="no-cover">{g.title}</div>}
               <span className="face-out-caption">
                 {g.title}

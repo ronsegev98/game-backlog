@@ -234,6 +234,31 @@ button.danger { color: #ff8a8a; }
 .up-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .up-info small { color: var(--muted); font-size: 12px; }
 
+/* ---------- select mode ---------- */
+.selecting .spine:hover, .selecting .cover-tile:hover, .selecting .face-out:hover { transform: none; }
+.picked { outline: 3px solid var(--t2); outline-offset: 2px; }
+.spine.picked, .cover-tile.picked, .face-out.picked, .up-row.picked { position: relative; }
+.spine.picked::before, .cover-tile.picked::before, .face-out.picked::before, .up-row.picked::after {
+  content: '✓'; position: absolute; z-index: 2; top: 6px; right: 6px;
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--tint-fill); color: #fff; font-size: 13px; font-weight: 800; box-shadow: 0 2px 8px #0008;
+}
+.spine.picked::before { top: 34px; right: 50%; translate: 50%; }
+.cover-tile.picked img { outline: 3px solid var(--t2); outline-offset: -3px; }
+.cover-tile.picked { outline: none; }
+
+.bulk-bar {
+  position: fixed; left: 50%; translate: -50%; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 7;
+  width: min(640px, calc(100% - 24px)); padding: 12px; border-radius: 24px;
+  background: rgba(30, 30, 38, 0.7); display: flex; flex-direction: column; gap: 10px;
+  animation: sheet 0.2s ease-out;
+}
+.bulk-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 14px; }
+.bulk-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.bulk-actions button { flex: 1; min-width: 70px; padding: 9px 8px; font-size: 14px; }
+button.link { background: none; border: none; padding: 0; color: var(--accent); font-size: 14px; }
+@keyframes sheet { from { transform: translateY(40px); opacity: 0; } }
+
 /* ---------- modals ---------- */
 .backdrop {
   position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 10;
@@ -310,10 +335,14 @@ button.danger { color: #ff8a8a; }
   }
   .actions button { flex: 1; font-size: 20px; padding: 8px 0; border-radius: 18px; }
   .actions button span { display: none; }
+  .selecting .actions { display: none; } /* the selection bar takes its place */
 
   .platform-row { flex-wrap: nowrap; overflow-x: auto; margin: 18px -12px 0; padding: 0 12px 4px; scrollbar-width: none; }
   .platform-row::-webkit-scrollbar { display: none; }
-  .filter-toggle { display: inline-flex; margin-left: auto; }
+  .filter-toggle { display: inline-flex; }
+  .toolbar { gap: 6px; flex-wrap: nowrap; }
+  .segmented button { padding: 6px 11px; }
+  .toolbar .chip { padding: 6px 11px; }
   .filters-panel { display: none; }
   .filters-panel.open { display: flex; }
 

@@ -1,7 +1,7 @@
 import { bestScore, platformStyle } from '../platforms.js';
 import Logo from './Logo.jsx';
 
-export function Spine({ game, highlighted, onOpen, showScore }) {
+export function Spine({ game, highlighted, picked, onOpen, showScore }) {
   const { band, height } = platformStyle(game.platform);
   const physical = game.ownership === 'physical';
   const score = bestScore(game);
@@ -11,7 +11,7 @@ export function Spine({ game, highlighted, onOpen, showScore }) {
   return (
     <button
       id={`spine-${game.id}`}
-      className={`spine status-${game.status}${highlighted ? ' highlighted' : ''}`}
+      className={`spine status-${game.status}${highlighted ? ' highlighted' : ''}${picked ? ' picked' : ''}`}
       style={{ '--band': band, height: `calc(${height}px * var(--spine-scale))` }}
       onClick={() => onOpen(game.id)}
       title={game.title}
@@ -33,7 +33,7 @@ export function Spine({ game, highlighted, onOpen, showScore }) {
 }
 
 // Face-out box for the "Covers" view.
-export function CoverTile({ game, highlighted, onOpen }) {
+export function CoverTile({ game, highlighted, picked, onOpen }) {
   const score = bestScore(game);
   const meta = [
     game.hltb_main != null && `${Math.round(game.hltb_main)}h`,
@@ -43,7 +43,7 @@ export function CoverTile({ game, highlighted, onOpen }) {
   return (
     <button
       id={`spine-${game.id}`}
-      className={`cover-tile status-${game.status}${highlighted ? ' highlighted' : ''}`}
+      className={`cover-tile status-${game.status}${highlighted ? ' highlighted' : ''}${picked ? ' picked' : ''}`}
       onClick={() => onOpen(game.id)}
       title={game.title}
     >
@@ -56,7 +56,7 @@ export function CoverTile({ game, highlighted, onOpen }) {
 
 // One shelf per system, each glowing in that system's colours. Games keep their sort order;
 // systems are alphabetical.
-export function Shelf({ games, view, highlightId, onOpen, showScore }) {
+export function Shelf({ games, view, highlightId, picked, onOpen, showScore }) {
   const Item = view === 'covers' ? CoverTile : Spine;
   const groups = Object.entries(Object.groupBy(games, (g) => g.platform))
     .sort(([a], [b]) => a.localeCompare(b));
@@ -70,7 +70,7 @@ export function Shelf({ games, view, highlightId, onOpen, showScore }) {
         </h2>
         <div className={`shelf-unit view-${view}`}>
           {list.map((g) => (
-            <Item key={g.id} game={g} highlighted={g.id === highlightId} onOpen={onOpen} showScore={showScore} />
+            <Item key={g.id} game={g} highlighted={g.id === highlightId} picked={picked.has(g.id)} onOpen={onOpen} showScore={showScore} />
           ))}
         </div>
       </section>

@@ -3,7 +3,7 @@ import { UP_NEXT, bestScore, platformStyle, remaining } from '../platforms.js';
 import Logo from './Logo.jsx';
 
 // Suggestions from your backlog: short-and-good, best reviewed, or the ones you've already started.
-export default function UpNext({ games, onOpen }) {
+export default function UpNext({ games, onOpen, picked }) {
   const [list, setList] = useState('quick');
   const picks = UP_NEXT[list].pick(games.filter((g) => g.status === 'backlog')).slice(0, 30);
 
@@ -21,7 +21,7 @@ export default function UpNext({ games, onOpen }) {
           const score = bestScore(g);
           return (
             <li key={g.id}>
-              <button className="up-row glass" onClick={() => onOpen(g.id)} style={{ '--t1': platformStyle(g.platform).tint[0] }}>
+              <button className={`up-row glass${picked.has(g.id) ? ' picked' : ''}`} onClick={() => onOpen(g.id)} style={{ '--t1': platformStyle(g.platform).tint[0] }}>
                 <span className="up-rank">{i + 1}</span>
                 {g.cover_url ? <img src={g.cover_url} alt="" loading="lazy" /> : <span className="no-cover small" />}
                 <span className="up-info">

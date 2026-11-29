@@ -110,6 +110,9 @@ export default function GameModal({ game, onClose, onUpdate, onRemove, onRefresh
 
           <div className="modal-actions">
             <button className="ghost" onClick={() => onRefresh(game.id)}>↻ Refresh data</button>
+            <button className="ghost" onClick={() => { onUpdate(game.id, { hidden: !game.hidden }); onClose(); }}>
+              {game.hidden ? 'Unhide' : 'Hide'}
+            </button>
             <button
               className="ghost danger"
               onClick={() => confirm(`Remove "${game.title}" from your library?`) && onRemove(game.id)}

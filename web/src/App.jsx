@@ -50,6 +50,8 @@ function Library({ onDisconnect }) {
   const [games, setGames] = useState(null); // null = still loading
   const [syncing, setSyncing] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
+  const [selecting, setSelecting] = useState(false); // mass-select mode
+  const [picked, setPicked] = useState(() => new Set()); // ids ticked in that mode
   const [modal, setModal] = useState(null); // 'add' | 'picker' | 'settings' | null
   const [statusFilter, setStatusFilter] = useState('all');
   const [platformFilter, setPlatformFilter] = useState('all');
@@ -112,6 +114,44 @@ function Library({ onDisconnect }) {
       const game = lib.games.find((g) => g.id === id);
       if (game) Object.assign(game, fields);
     });
+  }
+
+  // In select mode a tap ticks/unticks the game; otherwise it opens it.
+  function openGame(id) {
+    if (!selecting) return setSelectedId(id);
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function stopSelecting() {
+    setSelecting(false);
+    setPicked(new Set());
+  }
+
+  // One save for the whole selection.
+  function setStatusForPicked(status) {
+    const ids = picked;
+    const label = STATUSES.find((s) => s.key === status).label;
+    setGames((gs) => gs.map((g) => (ids.has(g.id) ? { ...g, status } : g)));
+    persist(`Mark ${ids.size} games as ${label}`, (lib) => {
+      for (const g of lib.games) if (ids.has(g.id)) g.status = status;
+    });
+    setMessage(`${ids.size} ${ids.size === 1 ? 'game' : 'games'} marked ${label}`);
+    stopSelecting();
+  }
+
+  function setHiddenForPicked(hidden) {
+    const ids = picked;
+    setGames((gs) => gs.map((g) => (ids.has(g.id) ? { ...g, hidden } : g)));
+    persist(`${hidden ? 'Hide' : 'Unhide'} ${ids.size} games`, (lib) => {
+      for (const g of lib.games) if (ids.has(g.id)) g.hidden = hidden;
+    });
+    setMessage(`${ids.size} ${ids.size === 1 ? 'game' : 'games'} ${hidden ? 'hidden' : 'unhidden'}`);
+    stopSelecting();
   }
 
   function removeGame(id) {
@@ -190,16 +230,21 @@ function Library({ onDisconnect }) {
   const platforms = [...new Set(games.map((g) => g.platform))].sort();
   const tint = platformFilter === 'all' ? ALL_TINT : [...platformStyle(platformFilter).tint, platformStyle(platformFilter).tint[0]];
   const q = query.trim().toLowerCase();
-  const inScope = games.filter((g) => (platformFilter === 'all' || g.platform === platformFilter)
+  const shown = games.filter((g) => !g.hidden);
+  const matching = games.filter((g) => (platformFilter === 'all' || g.platform === platformFilter)
     && (!q || g.title.toLowerCase().includes(q)));
+  const hiddenCount = matching.filter((g) => g.hidden).length;
+  // Hidden games only appear when you pick the "Hidden" filter.
+  const showingHidden = statusFilter === 'hidden';
+  const inScope = matching.filter((g) => Boolean(g.hidden) === showingHidden);
   const visible = inScope
-    .filter((g) => (statusFilter === 'all' || g.status === statusFilter) && inLengthBucket(g, lengthFilter))
+    .filter((g) => (statusFilter === 'all' || showingHidden || g.status === statusFilter) && inLengthBucket(g, lengthFilter))
     .sort(SORTS[sortBy].compare);
   const selected = games.find((g) => g.id === selectedId);
-  const counts = Object.fromEntries(STATUSES.map((s) => [s.key, inScope.filter((g) => g.status === s.key).length]));
+  const counts = Object.fromEntries(STATUSES.map((s) => [s.key, matching.filter((g) => !g.hidden && g.status === s.key).length]));
 
   return (
-    <div className="app" style={{ '--t1': tint[0], '--t2': tint[1], '--t3': tint[2] }}>
+    <div className={`app${selecting ? ' selecting' : ''}`} style={{ '--t1': tint[0], '--t2': tint[1], '--t3': tint[2] }}>
       <div className="glow" aria-hidden="true"><span /><span /><span /></div>
 
       {/* The action bar sits outside the frosted header: a blurred parent would stop it
@@ -225,11 +270,11 @@ function Library({ onDisconnect }) {
         <div className="enriching">{syncing ? 'Syncing on GitHub' : 'Waiting for sync'}{pending > 0 && ` · ${pending} games still need covers and details`}</div>
       )}
 
-      <NowPlaying games={games.filter((g) => g.status === 'playing')} onOpen={setSelectedId} />
+      <NowPlaying games={shown.filter((g) => g.status === 'playing')} onOpen={openGame} picked={picked} />
 
       <nav className="platform-row">
         <button className={`chip${platformFilter === 'all' ? ' active' : ''}`} onClick={() => setPlatformFilter('all')}>
-          All <span className="muted">{games.length}</span>
+          All <span className="muted">{shown.length}</span>
         </button>
         {platforms.map((p) => (
           <button key={p} className={`chip${platformFilter === p ? ' active' : ''}`} onClick={() => setPlatformFilter(p)}>
@@ -244,6 +289,9 @@ function Library({ onDisconnect }) {
             <button key={v.key} className={view === v.key ? 'active' : ''} onClick={() => changeView(v.key)}>{v.label}</button>
           ))}
         </div>
+        <button className={`chip${selecting ? ' active' : ''}`} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+          {selecting ? 'Cancel' : 'Select'}
+        </button>
         {view !== 'upnext' && (
           <button className={`chip filter-toggle${showFilters ? ' active' : ''}`} onClick={() => setShowFilters((s) => !s)}>
             Filters{(statusFilter !== 'all' || lengthFilter !== 'all' || sortBy !== 'title') && ' •'}
@@ -260,6 +308,11 @@ function Library({ onDisconnect }) {
                 {s.label} <span className="muted">{counts[s.key]}</span>
               </button>
             ))}
+            {(hiddenCount > 0 || showingHidden) && (
+              <button className={`chip${showingHidden ? ' active' : ''}`} onClick={() => setStatusFilter(showingHidden ? 'all' : 'hidden')}>
+                Hidden <span className="muted">{hiddenCount}</span>
+              </button>
+            )}
           </div>
           <div className="chips">
             <span className="filter-label">Length</span>
@@ -293,15 +346,40 @@ function Library({ onDisconnect }) {
           <p className="muted">Add a game, or import Steam or PlayStation from Settings.</p>
         </div>
       ) : view === 'upnext' ? (
-        <UpNext games={inScope} onOpen={setSelectedId} />
+        <UpNext games={inScope} onOpen={openGame} picked={picked} />
       ) : (
         <Shelf
           games={visible}
           view={view === 'covers' ? 'covers' : shelfSize}
           highlightId={highlightId}
-          onOpen={setSelectedId}
+          picked={picked}
+          onOpen={openGame}
           showScore={sortBy === 'rating'}
         />
+      )}
+
+      {selecting && (
+        <div className="bulk-bar glass">
+          <div className="bulk-head">
+            <b>{picked.size} selected</b>
+            {view !== 'upnext' && (
+              <button className="link" onClick={() => setPicked(new Set(visible.map((g) => g.id)))}>
+                Select all shown ({visible.length})
+              </button>
+            )}
+            {picked.size > 0 && <button className="link" onClick={() => setPicked(new Set())}>Clear</button>}
+          </div>
+          <div className="bulk-actions">
+            {STATUSES.map((s) => (
+              <button key={s.key} className={`status-chip-${s.key}`} disabled={!picked.size} onClick={() => setStatusForPicked(s.key)}>
+                {s.label}
+              </button>
+            ))}
+            <button disabled={!picked.size} onClick={() => setHiddenForPicked(!showingHidden)}>
+              {showingHidden ? 'Unhide' : 'Hide'}
+            </button>
+          </div>
+        </div>
       )}
 
       {selected && (
@@ -316,7 +394,7 @@ function Library({ onDisconnect }) {
         />
       )}
       {modal === 'add' && <AddGame onAdd={addGames} onClose={() => setModal(null)} />}
-      {modal === 'picker' && <Picker games={games} onSpin={spin} onClose={() => setModal(null)} />}
+      {modal === 'picker' && <Picker games={shown} onSpin={spin} onClose={() => setModal(null)} />}
       {modal === 'settings' && (
         <Settings
           syncing={syncing}
