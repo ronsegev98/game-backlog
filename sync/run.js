@@ -5,11 +5,12 @@
 // Changes are committed and pushed in small batches, so covers appear while it's still running.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, resolve } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addGame, sameTitle } from '../shared/library.js';
 import { enrichGame } from './enrich.js';
+import { buildCatalog } from './catalog.js';
 import * as steam from './steam.js';
 import * as psn from './psn.js';
 
@@ -27,13 +28,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // You may edit the library on your phone while this runs. So every save starts from the newest
 // version on GitHub, re-applies our change, and retries if your edit landed in between.
 function commit(message, apply) {
+  commitFile(basename(file), message, () => {
+    const lib = load();
+    apply(lib);
+    return JSON.stringify(lib, null, 2) + '\n';
+  });
+}
+
+// makeContent() runs after syncing with GitHub, so it always builds on the newest version.
+function commitFile(name, message, makeContent) {
   for (let attempt = 1; attempt <= 5; attempt++) {
     git('fetch', '-q', 'origin', 'main');
     git('reset', '-q', '--hard', 'origin/main');
-    const lib = load();
-    apply(lib);
-    writeFileSync(file, JSON.stringify(lib, null, 2) + '\n');
-    git('add', basename(file));
+    writeFileSync(join(repoDir, name), makeContent());
+    git('add', name);
     try {
       git('diff', '--cached', '--quiet');
       return; // nothing changed
@@ -94,6 +102,18 @@ async function enrichPending() {
   }
 }
 
+// The "Add game" autocomplete list; rebuilt when missing or older than a week.
+async function refreshCatalog() {
+  const path = join(repoDir, 'catalog.json');
+  const built = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).built : null;
+  if (built && Date.now() - Date.parse(built) < 7 * 24 * 3600 * 1000) return;
+  const catalog = await buildCatalog();
+  if (!catalog) return console.log('Catalog: no IGDB keys, skipping');
+  commitFile('catalog.json', `Refresh game catalog (${catalog.games.length} games)`, () => JSON.stringify(catalog) + '\n');
+  console.log(`Catalog: ${catalog.games.length} games`);
+}
+
 const kinds = args.import === 'all' ? ['steam', 'psn'] : args.import === 'none' ? [] : [args.import];
 for (const kind of kinds) await importFrom(kind);
 await enrichPending();
+await refreshCatalog();

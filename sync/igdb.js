@@ -23,7 +23,7 @@ async function getToken() {
   return token;
 }
 
-async function query(endpoint, body) {
+export async function query(endpoint, body) {
   const res = await fetch(`https://api.igdb.com/v4/${endpoint}`, {
     method: 'POST',
     headers: { 'Client-ID': CLIENT_ID, Authorization: `Bearer ${await getToken()}` },
@@ -69,7 +69,8 @@ export async function getGameById(id) {
 // Switch and Switch 2 accept each other: Switch 2 plays Switch games, and people say "Switch" loosely.
 const IGDB_PLATFORM = {
   Steam: ['PC'], PC: ['PC'], Switch: ['Switch', 'Switch 2'], 'Switch 2': ['Switch 2', 'Switch'],
-  '3DS': ['3DS'], PS5: ['PS5'], PS4: ['PS4'], Wii: ['Wii'], 'Wii U': ['WiiU'], Xbox: ['XONE', 'Series X|S'],
+  '3DS': ['3DS'], DS: ['NDS'], PS5: ['PS5'], PS4: ['PS4'], PS3: ['PS3'], Wii: ['Wii'], 'Wii U': ['WiiU'],
+  Xbox: ['XONE', 'Series X|S'],
 };
 
 // IGDB search ranks fan games, mods and bundles highly, so rank results ourselves:

@@ -177,15 +177,16 @@ function Library({ onDisconnect }) {
     }, { sync: true });
   }
 
-  async function addGames(titles, platform, ownership) {
+  // entries: [{ title, igdb_id?, cover_url? }]; an igdb_id (picked from autocomplete) pins the exact match.
+  async function addGames(entries, platform, ownership) {
     let added = 0;
     let skipped = 0;
-    const lib = await mutate(`Add ${titles.length === 1 ? titles[0] : `${titles.length} games`}`, (l) => {
+    const lib = await mutate(`Add ${entries.length === 1 ? entries[0].title : `${entries.length} games`}`, (l) => {
       added = 0;
       skipped = 0;
-      for (const t of titles) {
-        if (l.games.some((g) => g.platform === platform && sameTitle(g.title, t))) skipped++;
-        else { addGame(l, { title: t, platform, ownership }); added++; }
+      for (const e of entries) {
+        if (l.games.some((g) => g.platform === platform && sameTitle(g.title, e.title))) skipped++;
+        else { addGame(l, { ...e, platform, ownership }); added++; }
       }
     });
     setGames(lib.games);

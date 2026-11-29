@@ -123,3 +123,17 @@ export async function isSyncRunning() {
   const { workflow_runs: runs } = await res.json();
   return runs.some((r) => r.status === 'queued' || r.status === 'in_progress' || r.status === 'waiting');
 }
+
+// catalog.json: known games for the "Add game" autocomplete. null if the sync job hasn't built it yet.
+let catalog;
+export async function loadCatalog() {
+  if (catalog !== undefined) return catalog;
+  try {
+    const path = `/repos/${getConnection().repo}/contents/catalog.json?ref=main`;
+    catalog = await (await gh(path, { headers: { Accept: 'application/vnd.github.raw+json' } })).json();
+  } catch (err) {
+    if (err.status !== 404) throw err;
+    catalog = null;
+  }
+  return catalog;
+}

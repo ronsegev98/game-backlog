@@ -239,6 +239,27 @@ button.danger { color: #ff8a8a; }
 .up-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .up-info small { color: var(--muted); font-size: 12px; }
 
+/* ---------- add game autocomplete ---------- */
+.autocomplete { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.autocomplete input { width: 100%; }
+.suggestions {
+  position: absolute; top: 46px; left: 0; right: 0; z-index: 3; list-style: none; margin: 0; padding: 6px;
+  border-radius: 16px; background: rgba(24, 24, 32, 0.92); max-height: 360px; overflow-y: auto;
+}
+.suggestion {
+  width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+  border: none; background: none; padding: 6px 8px; border-radius: 12px;
+}
+.suggestion.active, .suggestion:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
+.suggestion img { width: 34px; height: 46px; object-fit: cover; border-radius: 6px; flex: none; }
+.suggestion-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.suggestion-info b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggestion-info small { color: var(--muted); font-size: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+.suggestion-system { display: inline-flex; align-items: center; gap: 3px; }
+.picked-game { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; background: rgba(0, 0, 0, 0.25); }
+.picked-game img { width: 54px; height: 72px; object-fit: cover; border-radius: 8px; }
+.picked-game span { display: flex; flex-direction: column; gap: 3px; }
+
 /* ---------- select mode ---------- */
 .selecting .spine:hover, .selecting .cover-tile:hover, .selecting .face-out:hover { transform: none; }
 .picked { outline: 3px solid var(--t2); outline-offset: 2px; }

@@ -1,4 +1,4 @@
-import { siPlaystation, siSteam } from 'simple-icons';
+import { siPlaystation, siPlaystation3, siSteam } from 'simple-icons';
 
 // Simple stand-in icons (24x24) where an official logo isn't freely available (Nintendo, Microsoft).
 const ICON = {
@@ -15,8 +15,10 @@ export const PLATFORMS = {
   Switch: { band: '#e60012', height: 200, tint: ['#e60012', '#ff6b6b'], icon: ICON.switch },
   'Switch 2': { band: '#c4001a', height: 205, tint: ['#e60012', '#3fd0ff'], icon: ICON.switch },
   '3DS':  { band: '#c8102e', height: 160, tint: ['#ce181e', '#ff9db0'], icon: ICON.clamshell },
+  DS:     { band: '#6b6f75', height: 160, tint: ['#6b6f75', '#c9ced6'], icon: ICON.clamshell },
   PS5:    { band: '#0070d1', height: 215, tint: ['#0070d1', '#00c2ff'], icon: siPlaystation.path },
   PS4:    { band: '#003791', height: 215, tint: ['#003791', '#4d8dff'], icon: siPlaystation.path },
+  PS3:    { band: '#1a1a1a', height: 225, tint: ['#2b2b2b', '#8f9bb3'], icon: siPlaystation3.path },
   Steam:  { band: '#1b2838', height: 230, tint: ['#2a475e', '#66c0f4'], icon: siSteam.path },
   PC:     { band: '#4b4e9a', height: 230, tint: ['#7f77dd', '#5dcaa5'], icon: ICON.monitor },
   Wii:    { band: '#8a8f96', height: 240, tint: ['#8a8f96', '#d9e2ec'], icon: ICON.console },
