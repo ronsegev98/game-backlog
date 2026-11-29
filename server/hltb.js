@@ -2,6 +2,8 @@
 // 1) GET a short-lived token, 2) POST the search with that token in a header.
 // If HLTB changes their site, this file is the only thing that needs fixing.
 
+import { normalize } from './text.js';
+
 const BASE = 'https://howlongtobeat.com';
 const HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36',
@@ -49,9 +51,6 @@ async function search(title, retried = false) {
   if (!res.ok) throw new Error(`HLTB search failed: ${res.status}`);
   return (await res.json()).data ?? [];
 }
-
-export const normalize = (s) =>
-  s.toLowerCase().replace(/[™®©]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
 // Results are sorted by popularity, so prefer an exact (normalized) name match.
 export function pickBest(title, results) {

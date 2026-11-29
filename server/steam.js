@@ -21,7 +21,14 @@ export async function getOwnedGames() {
   }));
 }
 
-// Public endpoint, no key needed.
+// Public endpoints below, no key needed.
+export async function searchStore(title) {
+  const params = new URLSearchParams({ term: title, cc: 'us', l: 'en' });
+  const res = await fetch(`https://store.steampowered.com/api/storesearch/?${params}`);
+  if (!res.ok) throw new Error(`Steam store search failed: ${res.status}`);
+  return (await res.json()).items ?? [];
+}
+
 export async function getReviewSummary(appid) {
   const res = await fetch(
     `https://store.steampowered.com/appreviews/${appid}?json=1&language=all&purchase_type=all&num_per_page=0`,

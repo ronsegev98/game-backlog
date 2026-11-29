@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --env-file-if-exists=.env server/index.js"
+    "dev": "node --env-file-if-exists=.env server/index.js",
+    "rematch": "node --env-file-if-exists=.env server/rematch.js"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.1.2",

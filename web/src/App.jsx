@@ -9,6 +9,22 @@ import Picker from './components/Picker.jsx';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const VIEWS = [
+  { key: 'compact', label: 'Compact' },
+  { key: 'large', label: 'Large' },
+  { key: 'covers', label: 'Covers' },
+];
+
+// The chosen view is remembered in this browser only; storage can be unavailable, so never let it break the page.
+function readSavedView() {
+  try {
+    const v = localStorage.getItem('view');
+    return VIEWS.some((x) => x.key === v) ? v : 'compact';
+  } catch {
+    return 'compact';
+  }
+}
+
 export default function App() {
   const [games, setGames] = useState([]);
   const [meta, setMeta] = useState({ enriching: 0, igdb: false, steam: false });
@@ -17,6 +33,7 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [lengthFilter, setLengthFilter] = useState('all');
   const [sortBy, setSortBy] = useState('title');
+  const [view, setView] = useState(() => readSavedView());
   const [query, setQuery] = useState('');
   const [highlightId, setHighlightId] = useState(null);
   const [message, setMessage] = useState(null);
@@ -74,6 +91,11 @@ export default function App() {
     setSelectedId(winner.id);
   }
 
+  function changeView(key) {
+    setView(key);
+    try { localStorage.setItem('view', key); } catch { /* not saved; fine */ }
+  }
+
   const q = query.trim().toLowerCase();
   const visible = games
     .filter((g) =>
@@ -120,6 +142,12 @@ export default function App() {
             {b.label} <span className="muted">{games.filter((g) => inLengthBucket(g, b.key)).length}</span>
           </button>
         ))}
+        <span className="filter-label view-label">View</span>
+        {VIEWS.map((v) => (
+          <button key={v.key} className={`chip${view === v.key ? ' active' : ''}`} onClick={() => changeView(v.key)}>
+            {v.label}
+          </button>
+        ))}
         <label className="sort">
           <span className="filter-label">Sort</span>
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
@@ -134,7 +162,7 @@ export default function App() {
           <p className="muted">Add a game, or import your Steam library to get started.</p>
         </div>
       ) : (
-        <Shelf games={visible} highlightId={highlightId} onOpen={setSelectedId} showScore={sortBy === 'rating'} />
+        <Shelf games={visible} view={view} highlightId={highlightId} onOpen={setSelectedId} showScore={sortBy === 'rating'} />
       )}
 
       {selected && (
@@ -146,7 +174,7 @@ export default function App() {
           onRefresh={refreshGame}
         />
       )}
-      {modal === 'add' && <AddGame igdbEnabled={meta.igdb} onAdd={run((g) => api.add(g))} onClose={() => setModal(null)} />}
+      {modal === 'add' && <AddGame igdbEnabled={meta.igdb} onAdded={load} onClose={() => setModal(null)} />}
       {modal === 'picker' && <Picker games={games} onSpin={spin} onClose={() => setModal(null)} />}
     </div>
   );

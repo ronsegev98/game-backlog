@@ -38,6 +38,26 @@ app.post('/api/games', (req, res) => {
   res.status(201).json(game);
 });
 
+// Paste a list of titles (e.g. your Switch shelf) and they get matched in the background.
+app.post('/api/games/bulk', (req, res) => {
+  const { titles, platform, ownership } = req.body;
+  if (!Array.isArray(titles) || !platform?.trim()) {
+    return res.status(400).json({ error: 'titles (array) and platform are required' });
+  }
+  const unique = [...new Set(titles.map((t) => String(t).trim()).filter(Boolean))];
+  const added = [];
+  let skipped = 0;
+  for (const title of unique) {
+    if (db.findByTitleAndPlatform(title, platform.trim())) {
+      skipped++;
+      continue;
+    }
+    added.push(db.insertGame({ title, platform: platform.trim(), ownership }).id);
+  }
+  enqueue(...added);
+  res.status(201).json({ added: added.length, skipped });
+});
+
 app.patch('/api/games/:id', (req, res) => {
   const { title, platform, ownership, status } = req.body;
   const game = db.updateGame(Number(req.params.id), { title, platform, ownership, status });

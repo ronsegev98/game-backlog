@@ -1,10 +1,13 @@
 // Fills in covers, ratings and play times for games, one at a time in the background.
 // Sequential + a small pause keeps us under IGDB/HLTB rate limits on big Steam imports.
 
-import { getGame, updateGame } from './db.js';
+import { findBySteamAppid, getGame, updateGame } from './db.js';
 import * as igdb from './igdb.js';
 import * as hltb from './hltb.js';
 import * as steam from './steam.js';
+import { normalize } from './text.js';
+
+const PC_PLATFORMS = new Set(['PC', 'Steam']);
 
 const queue = [];
 let running = false;
@@ -48,20 +51,30 @@ async function enrichGame(id) {
 
   if (igdb.igdbConfigured()) {
     const info = await attempt('igdb', () =>
-      game.igdb_id ? igdb.getGameById(game.igdb_id) : igdb.findBestMatch(game.title));
+      game.igdb_id ? igdb.getGameById(game.igdb_id) : igdb.findBestMatch(game.title, game.platform));
     if (info) {
-      const { title, platforms, ...rest } = info; // keep the user's own title/platform
-      Object.assign(updates, rest);
+      const { title, platforms, rating_count, ...rest } = info; // keep the user's own title/platform
+      // Skip empty values so a missing IGDB field never wipes data we already have (e.g. a cover).
+      for (const [k, v] of Object.entries(rest)) if (v != null) updates[k] = v;
     }
   }
-  if (!updates.cover_url && !game.cover_url && game.steam_appid) {
-    updates.cover_url = steam.steamCover(game.steam_appid);
+
+  // Manually added PC games: find them on the Steam store for a cover fallback and reviews.
+  let appid = game.steam_appid;
+  if (!appid && PC_PLATFORMS.has(game.platform)) {
+    const items = await attempt('steam-search', () => steam.searchStore(game.title.replace(/[™®©]/g, '')));
+    appid = items?.find((i) => normalize(i.name) === normalize(game.title))?.id ?? null;
+    // steam_appid is unique; if you also own it via Steam import, use the id without storing it.
+    if (appid && !findBySteamAppid(appid)) updates.steam_appid = appid;
+  }
+  if (!updates.cover_url && !game.cover_url && appid) {
+    updates.cover_url = steam.steamCover(appid);
   }
 
   Object.assign(updates, await attempt('hltb', () => hltb.findTimes(game.title)));
 
-  if (game.steam_appid) {
-    Object.assign(updates, await attempt('steam', () => steam.getReviewSummary(game.steam_appid)));
+  if (appid) {
+    Object.assign(updates, await attempt('steam', () => steam.getReviewSummary(appid)));
   }
 
   updates.enriched_at = new Date().toISOString();

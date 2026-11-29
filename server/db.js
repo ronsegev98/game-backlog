@@ -51,6 +51,9 @@ export const getGame = (id) => db.prepare('SELECT * FROM games WHERE id = ?').ge
 export const findBySteamAppid = (appid) =>
   db.prepare('SELECT id FROM games WHERE steam_appid = ?').get(appid);
 
+export const findByTitleAndPlatform = (title, platform) =>
+  db.prepare('SELECT id FROM games WHERE lower(title) = lower(?) AND platform = ?').get(title, platform);
+
 export const unenrichedIds = () =>
   db.prepare('SELECT id FROM games WHERE enriched_at IS NULL').all().map((r) => r.id);
 

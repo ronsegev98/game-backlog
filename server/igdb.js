@@ -1,6 +1,8 @@
 // IGDB (owned by Twitch) gives us covers, ratings, genres and summaries.
 // Auth: exchange a Twitch client id + secret for an app access token.
 
+import { normalize } from './text.js';
+
 const { IGDB_CLIENT_ID: CLIENT_ID, IGDB_CLIENT_SECRET: CLIENT_SECRET } = process.env;
 
 export const igdbConfigured = () => Boolean(CLIENT_ID && CLIENT_SECRET);
@@ -32,7 +34,7 @@ async function query(endpoint, body) {
 }
 
 const FIELDS = 'fields name, cover.image_id, first_release_date, platforms.abbreviation, '
-  + 'aggregated_rating, rating, summary, genres.name;';
+  + 'aggregated_rating, rating, total_rating_count, summary, genres.name;';
 
 const round = (n) => (n == null ? null : Math.round(n));
 
@@ -49,6 +51,7 @@ function toGameInfo(g) {
     user_score: round(g.rating),              // IGDB user rating
     summary: g.summary ?? null,
     genres: (g.genres ?? []).map((x) => x.name).join(', ') || null,
+    rating_count: g.total_rating_count ?? 0,
   };
 }
 
@@ -62,9 +65,33 @@ export async function getGameById(id) {
   return g ? toGameInfo(g) : null;
 }
 
-export async function findBestMatch(title) {
+// Our platform names -> IGDB platform abbreviations.
+const IGDB_PLATFORM = {
+  Steam: 'PC', PC: 'PC', Switch: 'Switch', '3DS': '3DS', PS5: 'PS5', PS4: 'PS4',
+  Wii: 'Wii', 'Wii U': 'WiiU', Xbox: 'XONE',
+};
+
+// IGDB search ranks fan games, mods and bundles highly, so rank results ourselves:
+// 1. exact name, 2. a likely match (contains every word you typed, or IGDB's own #1 result),
+// 3. released on your platform. Among those the most-rated wins (real releases have far
+// more ratings than fan games/bundles); otherwise keep IGDB's own text relevance order.
+export async function findBestMatch(title, platform) {
   const clean = title.replace(/[™®©]/g, '');
-  const results = await searchGames(clean, 5);
-  const target = clean.toLowerCase();
-  return results.find((r) => r.title.toLowerCase() === target) ?? results[0] ?? null;
+  const target = normalize(clean);
+  const targetWords = target.split(' ');
+  const wanted = IGDB_PLATFORM[platform];
+  const results = await searchGames(clean, 20);
+  const score = (r, index) => {
+    const name = normalize(r.title);
+    const words = new Set(name.split(' '));
+    const exact = name === target;
+    const likely = index === 0 || targetWords.every((w) => words.has(w));
+    return (exact ? 1000 : 0)
+      + (likely ? 600 : 0)
+      + (wanted && r.platforms.includes(wanted) ? 500 : 0)
+      + (exact || likely ? Math.min(r.rating_count, 499) : -index);
+  };
+  return results
+    .map((r, i) => ({ r, s: score(r, i) }))
+    .sort((a, b) => b.s - a.s)[0]?.r ?? null;
 }
