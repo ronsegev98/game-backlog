@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
-import { STATUSES } from './platforms.js';
+import { LENGTH_BUCKETS, SORTS, STATUSES, inLengthBucket } from './platforms.js';
 import { Shelf } from './components/Shelf.jsx';
 import NowPlaying from './components/NowPlaying.jsx';
 import GameModal from './components/GameModal.jsx';
@@ -15,6 +15,8 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(null);
   const [modal, setModal] = useState(null); // 'add' | 'picker' | null
   const [statusFilter, setStatusFilter] = useState('all');
+  const [lengthFilter, setLengthFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('title');
   const [query, setQuery] = useState('');
   const [highlightId, setHighlightId] = useState(null);
   const [message, setMessage] = useState(null);
@@ -56,6 +58,7 @@ export default function App() {
   async function spin(candidates) {
     setModal(null);
     setStatusFilter('all');
+    setLengthFilter('all');
     setQuery('');
     const winner = candidates[Math.floor(Math.random() * candidates.length)];
     let delay = 60;
@@ -72,8 +75,12 @@ export default function App() {
   }
 
   const q = query.trim().toLowerCase();
-  const visible = games.filter((g) =>
-    (statusFilter === 'all' || g.status === statusFilter) && (!q || g.title.toLowerCase().includes(q)));
+  const visible = games
+    .filter((g) =>
+      (statusFilter === 'all' || g.status === statusFilter)
+      && inLengthBucket(g, lengthFilter)
+      && (!q || g.title.toLowerCase().includes(q)))
+    .sort(SORTS[sortBy].compare);
   const selected = games.find((g) => g.id === selectedId);
   const counts = Object.fromEntries(STATUSES.map((s) => [s.key, games.filter((g) => g.status === s.key).length]));
 
@@ -106,6 +113,20 @@ export default function App() {
           </button>
         ))}
       </nav>
+      <nav className="filters">
+        <span className="filter-label">Length</span>
+        {[{ key: 'all', label: 'Any' }, ...LENGTH_BUCKETS, { key: 'unknown', label: 'Unknown' }].map((b) => (
+          <button key={b.key} className={`chip${lengthFilter === b.key ? ' active' : ''}`} onClick={() => setLengthFilter(b.key)}>
+            {b.label} <span className="muted">{games.filter((g) => inLengthBucket(g, b.key)).length}</span>
+          </button>
+        ))}
+        <label className="sort">
+          <span className="filter-label">Sort</span>
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+            {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
+          </select>
+        </label>
+      </nav>
 
       {games.length === 0 ? (
         <div className="empty">
@@ -113,7 +134,7 @@ export default function App() {
           <p className="muted">Add a game, or import your Steam library to get started.</p>
         </div>
       ) : (
-        <Shelf games={visible} highlightId={highlightId} onOpen={setSelectedId} />
+        <Shelf games={visible} highlightId={highlightId} onOpen={setSelectedId} showScore={sortBy === 'rating'} />
       )}
 
       {selected && (

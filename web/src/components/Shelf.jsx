@@ -1,8 +1,12 @@
-import { platformStyle } from '../platforms.js';
+import { bestScore, platformStyle } from '../platforms.js';
 
-export function Spine({ game, highlighted, onOpen }) {
+export function Spine({ game, highlighted, onOpen, showScore }) {
   const { color, height } = platformStyle(game.platform);
   const physical = game.ownership === 'physical';
+  const score = bestScore(game);
+  const footText = showScore
+    ? (score != null ? `★${score}` : null)
+    : (game.hltb_main != null ? `${Math.round(game.hltb_main)}h` : null);
   return (
     <button
       id={`spine-${game.id}`}
@@ -17,10 +21,10 @@ export function Spine({ game, highlighted, onOpen }) {
         style={game.cover_url ? { backgroundImage: `url(${game.cover_url})` } : undefined}
       />
       <span className="spine-title">{game.title}</span>
-      {(physical || game.hltb_main != null) && (
+      {(physical || footText) && (
         <span className="spine-foot">
           {physical && <span className="spine-disc" title="Physical copy" />}
-          {game.hltb_main != null && `${Math.round(game.hltb_main)}h`}
+          {footText}
         </span>
       )}
     </button>
@@ -28,17 +32,19 @@ export function Spine({ game, highlighted, onOpen }) {
 }
 
 // Everything sits on one shelf unit (like a real shelf); a divider card starts each platform.
-export function Shelf({ games, highlightId, onOpen }) {
-  const groups = Object.groupBy(games, (g) => g.platform);
+// Games keep their sort order inside each platform; platforms stay alphabetical.
+export function Shelf({ games, highlightId, onOpen, showScore }) {
+  const groups = Object.entries(Object.groupBy(games, (g) => g.platform))
+    .sort(([a], [b]) => a.localeCompare(b));
   return (
     <div className="shelf-unit">
-      {Object.entries(groups).flatMap(([platform, list]) => [
+      {groups.flatMap(([platform, list]) => [
         <div key={`divider-${platform}`} className="divider" style={{ '--band': platformStyle(platform).color }}>
           <span>{platform}</span>
           <small>{list.length}</small>
         </div>,
         ...list.map((g) => (
-          <Spine key={g.id} game={g} highlighted={g.id === highlightId} onOpen={onOpen} />
+          <Spine key={g.id} game={g} highlighted={g.id === highlightId} onOpen={onOpen} showScore={showScore} />
         )),
       ])}
     </div>

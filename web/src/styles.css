@@ -49,7 +49,7 @@ button.ghost { background: transparent; }
 button.danger { color: #ff7a7a; }
 
 .chip { border-radius: 999px; padding: 6px 14px; font-size: 14px; }
-.chip.active { background: var(--text); color: #1a1a1a; border-color: var(--text); }
+.chip.active, .chip.active:hover:not(:disabled) { background: var(--text); color: #1a1a1a; border-color: var(--text); }
 .chip.active .muted { color: #555; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -229,3 +229,8 @@ button.danger { color: #ff7a7a; }
   .game-modal { flex-direction: column; align-items: center; }
   .case-out img, .no-cover.big { width: 200px; }
 }
+
+.filter-label { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin-right: 4px; align-self: center; }
+.filters + .filters { margin-top: 10px; }
+.sort { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.sort select { padding: 6px 10px; border-radius: 999px; }
