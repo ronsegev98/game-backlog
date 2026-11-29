@@ -1,0 +1,132 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api.js';
+import { STATUSES } from './platforms.js';
+import { Shelf } from './components/Shelf.jsx';
+import NowPlaying from './components/NowPlaying.jsx';
+import GameModal from './components/GameModal.jsx';
+import AddGame from './components/AddGame.jsx';
+import Picker from './components/Picker.jsx';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export default function App() {
+  const [games, setGames] = useState([]);
+  const [meta, setMeta] = useState({ enriching: 0, igdb: false, steam: false });
+  const [selectedId, setSelectedId] = useState(null);
+  const [modal, setModal] = useState(null); // 'add' | 'picker' | null
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [query, setQuery] = useState('');
+  const [highlightId, setHighlightId] = useState(null);
+  const [message, setMessage] = useState(null);
+
+  const load = useCallback(async () => {
+    const { games, ...rest } = await api.list();
+    setGames(games);
+    setMeta(rest);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  // While the server is still fetching covers/ratings, refresh every few seconds.
+  useEffect(() => {
+    if (!meta.enriching) return;
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, [meta.enriching, load]);
+
+  const run = (fn) => async (...args) => {
+    try {
+      await fn(...args);
+      await load();
+    } catch (err) {
+      setMessage(err.message);
+    }
+  };
+
+  const updateGame = run((id, fields) => api.update(id, fields));
+  const refreshGame = run((id) => api.refresh(id));
+  const removeGame = run(async (id) => { await api.remove(id); setSelectedId(null); });
+  const importSteam = run(async () => {
+    setMessage('Importing your Steam library…');
+    const { total, added } = await api.importSteam();
+    setMessage(`Steam: ${total} games found, ${added} new. Fetching details in the background.`);
+  });
+
+  // Roulette: flash random spines, slowing down, and land on the winner.
+  async function spin(candidates) {
+    setModal(null);
+    setStatusFilter('all');
+    setQuery('');
+    const winner = candidates[Math.floor(Math.random() * candidates.length)];
+    let delay = 60;
+    for (let i = 0; i < 22; i++) {
+      const g = i === 21 ? winner : candidates[Math.floor(Math.random() * candidates.length)];
+      setHighlightId(g.id);
+      document.getElementById(`spine-${g.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+      await sleep(delay);
+      delay *= 1.12;
+    }
+    await sleep(700);
+    setHighlightId(null);
+    setSelectedId(winner.id);
+  }
+
+  const q = query.trim().toLowerCase();
+  const visible = games.filter((g) =>
+    (statusFilter === 'all' || g.status === statusFilter) && (!q || g.title.toLowerCase().includes(q)));
+  const selected = games.find((g) => g.id === selectedId);
+  const counts = Object.fromEntries(STATUSES.map((s) => [s.key, games.filter((g) => g.status === s.key).length]));
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h1>Backlog<span>Shelf</span></h1>
+        <input className="search" placeholder="Find a game…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="topbar-actions">
+          <button className="primary" onClick={() => setModal('picker')} disabled={!counts.backlog}>🎲 What should I play?</button>
+          <button onClick={() => setModal('add')}>+ Add game</button>
+          <button onClick={importSteam} title={meta.steam ? '' : 'Add Steam keys to .env first'}>Import Steam</button>
+        </div>
+      </header>
+
+      {message && (
+        <div className="toast" onClick={() => setMessage(null)}>{message} <span className="muted">(click to dismiss)</span></div>
+      )}
+      {meta.enriching > 0 && <div className="enriching">Fetching covers & stats… {meta.enriching} left</div>}
+
+      <NowPlaying games={games.filter((g) => g.status === 'playing')} onOpen={setSelectedId} />
+
+      <nav className="filters">
+        <button className={`chip${statusFilter === 'all' ? ' active' : ''}`} onClick={() => setStatusFilter('all')}>
+          All <span className="muted">{games.length}</span>
+        </button>
+        {STATUSES.map((s) => (
+          <button key={s.key} className={`chip${statusFilter === s.key ? ' active' : ''}`} onClick={() => setStatusFilter(s.key)}>
+            {s.label} <span className="muted">{counts[s.key]}</span>
+          </button>
+        ))}
+      </nav>
+
+      {games.length === 0 ? (
+        <div className="empty">
+          <p>Your shelf is empty.</p>
+          <p className="muted">Add a game, or import your Steam library to get started.</p>
+        </div>
+      ) : (
+        <Shelf games={visible} highlightId={highlightId} onOpen={setSelectedId} />
+      )}
+
+      {selected && (
+        <GameModal
+          game={selected}
+          onClose={() => setSelectedId(null)}
+          onUpdate={updateGame}
+          onRemove={removeGame}
+          onRefresh={refreshGame}
+        />
+      )}
+      {modal === 'add' && <AddGame igdbEnabled={meta.igdb} onAdd={run((g) => api.add(g))} onClose={() => setModal(null)} />}
+      {modal === 'picker' && <Picker games={games} onSpin={spin} onClose={() => setModal(null)} />}
+    </div>
+  );
+}
