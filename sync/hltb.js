@@ -2,7 +2,7 @@
 // 1) GET a short-lived token, 2) POST the search with that token in a header.
 // If HLTB changes their site, this file is the only thing that needs fixing.
 
-import { normalize } from './text.js';
+import { normalize, splitYear } from './text.js';
 
 const BASE = 'https://howlongtobeat.com';
 const HEADERS = {
@@ -52,17 +52,20 @@ async function search(title, retried = false) {
   return (await res.json()).data ?? [];
 }
 
-// Results are sorted by popularity, so prefer an exact (normalized) name match.
-export function pickBest(title, results) {
+// Results are sorted by popularity, so prefer an exact (normalized) name match, and if you gave a
+// year (remakes often share the original's name), the exact match from that year.
+export function pickBest(title, results, year = null) {
   const target = normalize(title);
-  return results.find((r) => normalize(r.game_name) === target) ?? results[0] ?? null;
+  const exact = results.filter((r) => normalize(r.game_name) === target);
+  return exact.find((r) => year && r.release_world === year) ?? exact[0] ?? results[0] ?? null;
 }
 
 const hours = (seconds) => (seconds > 0 ? Math.round((seconds / 3600) * 10) / 10 : null);
 
 export async function findTimes(title) {
-  const cleanTitle = title.replace(/[™®©]/g, '');
-  const best = pickBest(cleanTitle, await search(cleanTitle));
+  const { name, year } = splitYear(title);
+  const cleanTitle = name.replace(/[™®©]/g, '');
+  const best = pickBest(cleanTitle, await search(cleanTitle), year);
   if (!best) return null;
   return {
     hltb_id: best.game_id,

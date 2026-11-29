@@ -13,6 +13,7 @@ const ICON = {
 // tint: the two colours the glass background glows with when you browse this system.
 export const PLATFORMS = {
   Switch: { band: '#e60012', height: 200, tint: ['#e60012', '#ff6b6b'], icon: ICON.switch },
+  'Switch 2': { band: '#c4001a', height: 205, tint: ['#e60012', '#3fd0ff'], icon: ICON.switch },
   '3DS':  { band: '#c8102e', height: 160, tint: ['#ce181e', '#ff9db0'], icon: ICON.clamshell },
   PS5:    { band: '#0070d1', height: 215, tint: ['#0070d1', '#00c2ff'], icon: siPlaystation.path },
   PS4:    { band: '#003791', height: 215, tint: ['#003791', '#4d8dff'], icon: siPlaystation.path },

@@ -4,7 +4,7 @@
 import * as igdb from './igdb.js';
 import * as hltb from './hltb.js';
 import * as steam from './steam.js';
-import { normalize } from './text.js';
+import { normalize, splitYear } from './text.js';
 
 const PC_PLATFORMS = new Set(['PC', 'Steam']);
 
@@ -35,8 +35,9 @@ export async function enrichGame(game, { steamAppidTaken }) {
   // Manually added PC games: find them on the Steam store for a cover fallback and reviews.
   let appid = game.steam_appid;
   if (!appid && PC_PLATFORMS.has(game.platform)) {
-    const items = await attempt('steam-search', () => steam.searchStore(game.title.replace(/[™®©]/g, '')));
-    appid = items?.find((i) => normalize(i.name) === normalize(game.title))?.id ?? null;
+    const { name } = splitYear(game.title);
+    const items = await attempt('steam-search', () => steam.searchStore(name.replace(/[™®©]/g, '')));
+    appid = items?.find((i) => normalize(i.name) === normalize(name))?.id ?? null;
     // steam_appid is unique; if you also own it via Steam import, use the id without storing it.
     if (appid && !steamAppidTaken(appid)) updates.steam_appid = appid;
   }

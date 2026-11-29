@@ -1,7 +1,7 @@
 // IGDB (owned by Twitch) gives us covers, ratings, genres and summaries.
 // Auth: exchange a Twitch client id + secret for an app access token.
 
-import { normalize } from './text.js';
+import { normalize, splitYear } from './text.js';
 
 const { IGDB_CLIENT_ID: CLIENT_ID, IGDB_CLIENT_SECRET: CLIENT_SECRET } = process.env;
 
@@ -65,21 +65,24 @@ export async function getGameById(id) {
   return g ? toGameInfo(g) : null;
 }
 
-// Our platform names -> IGDB platform abbreviations.
+// Our platform names -> IGDB platform abbreviations that count as "your platform".
+// Switch and Switch 2 accept each other: Switch 2 plays Switch games, and people say "Switch" loosely.
 const IGDB_PLATFORM = {
-  Steam: 'PC', PC: 'PC', Switch: 'Switch', '3DS': '3DS', PS5: 'PS5', PS4: 'PS4',
-  Wii: 'Wii', 'Wii U': 'WiiU', Xbox: 'XONE',
+  Steam: ['PC'], PC: ['PC'], Switch: ['Switch', 'Switch 2'], 'Switch 2': ['Switch 2', 'Switch'],
+  '3DS': ['3DS'], PS5: ['PS5'], PS4: ['PS4'], Wii: ['Wii'], 'Wii U': ['WiiU'], Xbox: ['XONE', 'Series X|S'],
 };
 
 // IGDB search ranks fan games, mods and bundles highly, so rank results ourselves:
-// 1. exact name, 2. a likely match (contains every word you typed, or IGDB's own #1 result),
-// 3. released on your platform. Among those the most-rated wins (real releases have far
-// more ratings than fan games/bundles); otherwise keep IGDB's own text relevance order.
+// 1. exact name, 2. the year you gave, e.g. "(2026)" for a remake, 3. a likely match (contains
+// every word you typed, or IGDB's own #1 result), 4. released on your platform. Among those the
+// most-rated wins (real releases have far more ratings than fan games/bundles); otherwise keep
+// IGDB's own text relevance order.
 export async function findBestMatch(title, platform) {
-  const clean = title.replace(/[™®©]/g, '');
+  const { name, year } = splitYear(title);
+  const clean = name.replace(/[™®©]/g, '');
   const target = normalize(clean);
   const targetWords = target.split(' ');
-  const wanted = IGDB_PLATFORM[platform];
+  const wanted = IGDB_PLATFORM[platform] ?? [];
   const results = await searchGames(clean, 20);
   const score = (r, index) => {
     const name = normalize(r.title);
@@ -87,8 +90,9 @@ export async function findBestMatch(title, platform) {
     const exact = name === target;
     const likely = index === 0 || targetWords.every((w) => words.has(w));
     return (exact ? 1000 : 0)
+      + (year && r.release_year === year ? 800 : 0)
       + (likely ? 600 : 0)
-      + (wanted && r.platforms.includes(wanted) ? 500 : 0)
+      + (r.platforms.some((p) => wanted.includes(p)) ? 500 : 0)
       + (exact || likely ? Math.min(r.rating_count, 499) : -index);
   };
   return results

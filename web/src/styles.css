@@ -192,7 +192,12 @@ button.danger { color: #ff8a8a; }
 .view-large .spine-title { font-size: 16px; }
 .view-large .spine-foot { font-size: 12px; padding: 4px 0 6px; }
 
-.view-covers { --row: 290px; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-end; column-gap: 16px; }
+/* Covers are a plain grid on the glass: no shelf planks cutting under the titles. */
+.view-covers {
+  --row: 290px; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-end;
+  gap: 18px 16px; padding: 16px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--t1) 22%, transparent), rgba(255, 255, 255, 0.04) 60%);
+}
 .cover-tile {
   position: relative; width: 150px; height: var(--row); padding: 0 0 6px; border: none; background: none !important;
   display: flex; flex-direction: column; justify-content: flex-end; text-align: left; transition: transform 0.18s;
