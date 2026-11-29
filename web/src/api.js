@@ -18,4 +18,5 @@ export const api = {
   remove: (id) => request('DELETE', `/api/games/${id}`),
   refresh: (id) => request('POST', `/api/games/${id}/refresh`),
   importSteam: () => request('POST', '/api/import/steam'),
+  importPsn: () => request('POST', '/api/import/psn'),
 };

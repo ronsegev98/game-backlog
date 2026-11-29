@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import * as db from './db.js';
 import * as igdb from './igdb.js';
 import * as steam from './steam.js';
+import * as psn from './psn.js';
 import { enqueue, pendingCount } from './enrich.js';
 
 const PORT = Number(process.env.PORT) || 5173;
@@ -17,6 +18,7 @@ app.get('/api/games', (req, res) => {
     enriching: pendingCount(),
     igdb: igdb.igdbConfigured(),
     steam: steam.steamConfigured(),
+    psn: psn.psnConfigured(),
   });
 });
 
@@ -87,6 +89,24 @@ app.post('/api/import/steam', async (req, res) => {
       db.updateGame(existing.id, { playtime_hours: g.playtime_hours });
     } else {
       added.push(db.insertGame({ ...g, platform: 'Steam', ownership: 'digital' }).id);
+    }
+  }
+  enqueue(...added);
+  res.json({ total: owned.length, added: added.length });
+});
+
+app.post('/api/import/psn', async (req, res) => {
+  if (!psn.psnConfigured()) {
+    return res.status(400).json({ error: 'Add PSN_NPSSO to your .env file first (see .env.example).' });
+  }
+  const owned = await psn.getLibrary();
+  const added = [];
+  for (const g of owned) {
+    const existing = db.findByTitleAndPlatform(g.title, g.platform);
+    if (existing) {
+      if (g.playtime_hours != null) db.updateGame(existing.id, { playtime_hours: g.playtime_hours });
+    } else {
+      added.push(db.insertGame(g).id);
     }
   }
   enqueue(...added);

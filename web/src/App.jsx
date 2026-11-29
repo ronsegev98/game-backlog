@@ -27,7 +27,7 @@ function readSavedView() {
 
 export default function App() {
   const [games, setGames] = useState([]);
-  const [meta, setMeta] = useState({ enriching: 0, igdb: false, steam: false });
+  const [meta, setMeta] = useState({ enriching: 0, igdb: false, steam: false, psn: false });
   const [selectedId, setSelectedId] = useState(null);
   const [modal, setModal] = useState(null); // 'add' | 'picker' | null
   const [statusFilter, setStatusFilter] = useState('all');
@@ -69,6 +69,11 @@ export default function App() {
     setMessage('Importing your Steam library…');
     const { total, added } = await api.importSteam();
     setMessage(`Steam: ${total} games found, ${added} new. Fetching details in the background.`);
+  });
+  const importPsn = run(async () => {
+    setMessage('Importing your PlayStation library…');
+    const { total, added } = await api.importPsn();
+    setMessage(`PlayStation: ${total} games found, ${added} new. Fetching details in the background.`);
   });
 
   // Roulette: flash random spines, slowing down, and land on the winner.
@@ -115,6 +120,7 @@ export default function App() {
           <button className="primary" onClick={() => setModal('picker')} disabled={!counts.backlog}>🎲 What should I play?</button>
           <button onClick={() => setModal('add')}>+ Add game</button>
           <button onClick={importSteam} title={meta.steam ? '' : 'Add Steam keys to .env first'}>Import Steam</button>
+          <button onClick={importPsn} title={meta.psn ? '' : 'Add PSN_NPSSO to .env first'}>Import PlayStation</button>
         </div>
       </header>
 
