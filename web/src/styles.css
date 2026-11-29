@@ -103,13 +103,32 @@ button.danger { color: #ff8a8a; }
 .face-out-caption small { display: block; color: var(--muted); font-weight: 400; margin-top: 2px; }
 
 /* ---------- system chips, view switch, filters ---------- */
-.platform-row { display: flex; gap: 8px; margin-top: 22px; flex-wrap: wrap; }
-.toolbar { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
-.segmented { display: inline-flex; padding: 3px; border-radius: 999px; gap: 2px; }
-.segmented button { border: none; background: none; border-radius: 999px; padding: 6px 16px; font-size: 14px; }
+.toolbar {
+  position: relative; z-index: 4; margin-top: 22px; padding: 6px; border-radius: 22px;
+  display: flex; align-items: center; gap: 10px;
+}
+.platform-row { display: flex; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.platform-row::-webkit-scrollbar { display: none; }
+.toolbar-right { display: flex; align-items: center; gap: 6px; flex: none; }
+.segmented { display: inline-flex; padding: 3px; border-radius: 999px; gap: 2px; background: rgba(255, 255, 255, 0.06); }
+.segmented button { border: none; background: none; border-radius: 999px; padding: 6px 14px; font-size: 14px; }
 .segmented button.active { background: var(--tint-fill); color: #fff; text-shadow: 0 1px 2px #0005; }
-.filter-toggle { display: none; }
-.filters-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+
+/* Filters popover, anchored under its button. */
+.filters-anchor { position: relative; }
+.filters-pop {
+  position: absolute; right: 0; top: calc(100% + 12px); z-index: 8; width: min(470px, 92vw);
+  padding: 16px; border-radius: 22px; background: rgba(24, 24, 32, 0.95);
+  display: flex; flex-direction: column; gap: 16px; animation: fade 0.12s;
+}
+.filters-section { display: flex; flex-direction: column; gap: 8px; }
+.filters-inline { flex-direction: row; align-items: center; gap: 18px; flex-wrap: wrap; }
+.filters-pop .link { align-self: flex-start; }
+.filter-count {
+  margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  display: inline-grid; place-items: center; font-size: 11px; color: #fff; background: var(--tint-fill);
+}
+.chip.active .filter-count { background: rgba(0, 0, 0, 0.3); }
 .sort { display: flex; align-items: center; gap: 8px; margin-right: 8px; }
 .sort select { padding: 6px 10px; border-radius: 999px; }
 
@@ -260,6 +279,21 @@ button.danger { color: #ff8a8a; }
 .picked-game img { width: 54px; height: 72px; object-fit: cover; border-radius: 8px; }
 .picked-game span { display: flex; flex-direction: column; gap: 3px; }
 
+/* ---------- paste a list: review step ---------- */
+.review { display: flex; flex-direction: column; gap: 10px; }
+.review-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.review-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
+.review-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); }
+.review-row.guess { box-shadow: inset 0 0 0 1px #ef9f27; }
+.review-row.excluded { opacity: 0.45; }
+.review-row input[type='checkbox'] { width: 18px; height: 18px; flex: none; accent-color: var(--t1); }
+.review-row img { width: 30px; height: 40px; object-fit: cover; border-radius: 5px; flex: none; }
+.review-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.review-info b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.review-info small { font-size: 12px; color: var(--muted); }
+.review-flag { color: #fac775; }
+.review-row select { max-width: 38%; padding: 6px 8px; font-size: 13px; border-radius: 10px; }
+
 /* ---------- select mode ---------- */
 .selecting .spine:hover, .selecting .cover-tile:hover, .selecting .face-out:hover { transform: none; }
 .picked { outline: 3px solid var(--t2); outline-offset: 2px; }
@@ -363,14 +397,16 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
   .actions button span { display: none; }
   .selecting .actions { display: none; } /* the selection bar takes its place */
 
-  .platform-row { flex-wrap: nowrap; overflow-x: auto; margin: 18px -12px 0; padding: 0 12px 4px; scrollbar-width: none; }
-  .platform-row::-webkit-scrollbar { display: none; }
-  .filter-toggle { display: inline-flex; }
-  .toolbar { gap: 6px; flex-wrap: nowrap; }
+  /* The bar stacks: systems on top, view / Select / Filters below; the popover spans the bar. */
+  .toolbar { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 18px; }
+  .toolbar-right { justify-content: space-between; }
   .segmented button { padding: 6px 11px; }
-  .toolbar .chip { padding: 6px 11px; }
-  .filters-panel { display: none; }
-  .filters-panel.open { display: flex; }
+  .toolbar-right .chip { padding: 6px 11px; }
+  .filters-anchor { position: static; }
+  .filters-pop { left: 0; right: 0; width: auto; top: calc(100% + 8px); }
+  /* Review rows: the "change match" dropdown gets its own line so names aren't squeezed. */
+  .review-row { flex-wrap: wrap; }
+  .review-row select { max-width: none; flex-basis: 100%; }
 
   .shelf-unit { padding: 8px 8px var(--plank); border-radius: 18px; }
   .view-covers { column-gap: 10px; }

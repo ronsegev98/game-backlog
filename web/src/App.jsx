@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { addGame, sameTitle } from '../../shared/library.js';
 import { forgetConnection, getConnection, isSyncRunning, loadLibrary, mutate, startSync } from './store.js';
 import { ALL_TINT, LENGTH_BUCKETS, SORTS, STATUSES, inLengthBucket, platformStyle } from './platforms.js';
@@ -60,6 +60,15 @@ function Library({ onDisconnect }) {
   const [view, setView] = useState(() => readPref('view', ['shelf', 'covers', 'upnext'], 'shelf'));
   const [shelfSize, setShelfSize] = useState(() => readPref('shelfSize', ['compact', 'large'], 'compact'));
   const [showFilters, setShowFilters] = useState(false);
+  const filtersRef = useRef(null);
+
+  // Close the Filters popover when you click anywhere outside it.
+  useEffect(() => {
+    if (!showFilters) return;
+    const close = (e) => { if (!filtersRef.current?.contains(e.target)) setShowFilters(false); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [showFilters]);
   const [query, setQuery] = useState('');
   const [highlightId, setHighlightId] = useState(null);
   const [message, setMessage] = useState(null);
@@ -185,8 +194,9 @@ function Library({ onDisconnect }) {
       added = 0;
       skipped = 0;
       for (const e of entries) {
-        if (l.games.some((g) => g.platform === platform && sameTitle(g.title, e.title))) skipped++;
-        else { addGame(l, { ...e, platform, ownership }); added++; }
+        const system = e.platform ?? platform; // a list entry may go under the other Switch
+        if (l.games.some((g) => g.platform === system && sameTitle(g.title, e.title))) skipped++;
+        else { addGame(l, { ...e, platform: system, ownership }); added++; }
       }
     });
     setGames(lib.games);
@@ -242,6 +252,7 @@ function Library({ onDisconnect }) {
     .filter((g) => (statusFilter === 'all' || showingHidden || g.status === statusFilter) && inLengthBucket(g, lengthFilter))
     .sort(SORTS[sortBy].compare);
   const selected = games.find((g) => g.id === selectedId);
+  const activeFilters = (statusFilter !== 'all') + (lengthFilter !== 'all') + (sortBy !== 'title');
   const counts = Object.fromEntries(STATUSES.map((s) => [s.key, matching.filter((g) => !g.hidden && g.status === s.key).length]));
 
   return (
@@ -273,73 +284,86 @@ function Library({ onDisconnect }) {
 
       <NowPlaying games={shown.filter((g) => g.status === 'playing')} onOpen={openGame} picked={picked} />
 
-      <nav className="platform-row">
-        <button className={`chip${platformFilter === 'all' ? ' active' : ''}`} onClick={() => setPlatformFilter('all')}>
-          All <span className="muted">{shown.length}</span>
-        </button>
-        {platforms.map((p) => (
-          <button key={p} className={`chip${platformFilter === p ? ' active' : ''}`} onClick={() => setPlatformFilter(p)}>
-            <Logo platform={p} size={14} /> {p}
+      {/* One bar: systems on the left; view, Select and the Filters popover on the right. */}
+      <div className="toolbar glass">
+        <nav className="platform-row">
+          <button className={`chip${platformFilter === 'all' ? ' active' : ''}`} onClick={() => setPlatformFilter('all')}>
+            All <span className="muted">{shown.length}</span>
           </button>
-        ))}
-      </nav>
-
-      <div className="toolbar">
-        <div className="segmented glass">
-          {VIEWS.map((v) => (
-            <button key={v.key} className={view === v.key ? 'active' : ''} onClick={() => changeView(v.key)}>{v.label}</button>
+          {platforms.map((p) => (
+            <button key={p} className={`chip${platformFilter === p ? ' active' : ''}`} onClick={() => setPlatformFilter(p)}>
+              <Logo platform={p} size={14} /> {p}
+            </button>
           ))}
-        </div>
-        <button className={`chip${selecting ? ' active' : ''}`} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
-          {selecting ? 'Cancel' : 'Select'}
-        </button>
-        {view !== 'upnext' && (
-          <button className={`chip filter-toggle${showFilters ? ' active' : ''}`} onClick={() => setShowFilters((s) => !s)}>
-            Filters{(statusFilter !== 'all' || lengthFilter !== 'all' || sortBy !== 'title') && ' •'}
+        </nav>
+        <div className="toolbar-right">
+          <div className="segmented">
+            {VIEWS.map((v) => (
+              <button key={v.key} className={view === v.key ? 'active' : ''} onClick={() => changeView(v.key)}>{v.label}</button>
+            ))}
+          </div>
+          <button className={`chip${selecting ? ' active' : ''}`} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+            {selecting ? 'Cancel' : 'Select'}
           </button>
-        )}
-      </div>
-
-      {view !== 'upnext' && (
-        <div className={`filters-panel${showFilters ? ' open' : ''}`}>
-          <div className="chips">
-            <button className={`chip${statusFilter === 'all' ? ' active' : ''}`} onClick={() => setStatusFilter('all')}>Any status</button>
-            {STATUSES.map((s) => (
-              <button key={s.key} className={`chip${statusFilter === s.key ? ' active' : ''}`} onClick={() => setStatusFilter(s.key)}>
-                {s.label} <span className="muted">{counts[s.key]}</span>
+          {view !== 'upnext' && (
+            <div className="filters-anchor" ref={filtersRef}>
+              <button className={`chip${showFilters ? ' active' : ''}`} onClick={() => setShowFilters((s) => !s)}>
+                Filters{activeFilters > 0 && <span className="filter-count">{activeFilters}</span>}
               </button>
-            ))}
-            {(hiddenCount > 0 || showingHidden) && (
-              <button className={`chip${showingHidden ? ' active' : ''}`} onClick={() => setStatusFilter(showingHidden ? 'all' : 'hidden')}>
-                Hidden <span className="muted">{hiddenCount}</span>
-              </button>
-            )}
-          </div>
-          <div className="chips">
-            <span className="filter-label">Length</span>
-            {[{ key: 'all', label: 'Any' }, ...LENGTH_BUCKETS, { key: 'unknown', label: 'Unknown' }].map((b) => (
-              <button key={b.key} className={`chip${lengthFilter === b.key ? ' active' : ''}`} onClick={() => setLengthFilter(b.key)}>
-                {b.label} <span className="muted">{inScope.filter((g) => inLengthBucket(g, b.key)).length}</span>
-              </button>
-            ))}
-          </div>
-          <div className="chips">
-            <label className="sort">
-              <span className="filter-label">Sort</span>
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-                {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
-              </select>
-            </label>
-            {view === 'shelf' && (
-              <>
-                <span className="filter-label">Size</span>
-                <button className={`chip${shelfSize === 'compact' ? ' active' : ''}`} onClick={() => changeShelfSize('compact')}>Small</button>
-                <button className={`chip${shelfSize === 'large' ? ' active' : ''}`} onClick={() => changeShelfSize('large')}>Large</button>
-              </>
-            )}
-          </div>
+              {showFilters && (
+                <div className="filters-pop glass">
+                  <div className="filters-section">
+                    <span className="filter-label">Status</span>
+                    <div className="chips">
+                      <button className={`chip${statusFilter === 'all' ? ' active' : ''}`} onClick={() => setStatusFilter('all')}>Any</button>
+                      {STATUSES.map((s) => (
+                        <button key={s.key} className={`chip${statusFilter === s.key ? ' active' : ''}`} onClick={() => setStatusFilter(s.key)}>
+                          {s.label} <span className="muted">{counts[s.key]}</span>
+                        </button>
+                      ))}
+                      {(hiddenCount > 0 || showingHidden) && (
+                        <button className={`chip${showingHidden ? ' active' : ''}`} onClick={() => setStatusFilter(showingHidden ? 'all' : 'hidden')}>
+                          Hidden <span className="muted">{hiddenCount}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="filters-section">
+                    <span className="filter-label">Length</span>
+                    <div className="chips">
+                      {[{ key: 'all', label: 'Any' }, ...LENGTH_BUCKETS, { key: 'unknown', label: 'Unknown' }].map((b) => (
+                        <button key={b.key} className={`chip${lengthFilter === b.key ? ' active' : ''}`} onClick={() => setLengthFilter(b.key)}>
+                          {b.label} <span className="muted">{inScope.filter((g) => inLengthBucket(g, b.key)).length}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="filters-section filters-inline">
+                    <label className="sort">
+                      <span className="filter-label">Sort</span>
+                      <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                        {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
+                      </select>
+                    </label>
+                    {view === 'shelf' && (
+                      <span className="chips">
+                        <span className="filter-label">Size</span>
+                        <button className={`chip${shelfSize === 'compact' ? ' active' : ''}`} onClick={() => changeShelfSize('compact')}>Small</button>
+                        <button className={`chip${shelfSize === 'large' ? ' active' : ''}`} onClick={() => changeShelfSize('large')}>Large</button>
+                      </span>
+                    )}
+                  </div>
+                  {activeFilters > 0 && (
+                    <button className="link" onClick={() => { setStatusFilter('all'); setLengthFilter('all'); setSortBy('title'); }}>
+                      Reset filters
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
       {games.length === 0 ? (
         <div className="empty glass">

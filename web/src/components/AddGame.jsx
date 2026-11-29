@@ -3,6 +3,7 @@ import { PLATFORMS } from '../platforms.js';
 import { loadCatalog } from '../store.js';
 import { coverUrl, prepareCatalog, searchCatalog, titleFor } from '../catalog.js';
 import Logo from './Logo.jsx';
+import ListReview, { matchLines, rowsToEntries } from './ListReview.jsx';
 
 // onAdd(entries, platform, ownership) saves the games; each entry is { title, igdb_id?, cover_url? }.
 // Picking an autocomplete result saves its exact IGDB id, so the sync job can't mismatch it.
@@ -11,6 +12,7 @@ export default function AddGame({ onAdd, onClose }) {
   const [title, setTitle] = useState('');
   const [picked, setPicked] = useState(null); // catalog result you chose
   const [list, setList] = useState('');
+  const [review, setReview] = useState(null); // matched rows for a pasted list, before adding
   const [platform, setPlatform] = useState('Switch');
   const [ownership, setOwnership] = useState('physical');
   const [catalog, setCatalog] = useState(undefined); // undefined = loading, null = not built yet
@@ -44,13 +46,20 @@ export default function AddGame({ onAdd, onClose }) {
     if (e.key === 'Escape') { e.preventDefault(); setTitle(title.trim()); setPicked(null); setActive(-1); }
   }
 
+  const lines = list.split('\n').map((t) => t.trim()).filter(Boolean);
+  // A pasted list goes through a review step first (when the catalog is available).
+  const needsReview = mode === 'list' && !review && catalog;
   const entries = mode === 'one'
     ? (title.trim() ? [{ title: title.trim(), igdb_id: picked?.id, cover_url: coverUrl(picked?.cover) ?? undefined }] : [])
-    : list.split('\n').map((t) => t.trim()).filter(Boolean).map((t) => ({ title: t }));
+    : review ? rowsToEntries(review, platform) : lines.map((t) => ({ title: t }));
 
   async function submit(e) {
     e.preventDefault();
     setError(null);
+    if (needsReview) {
+      setReview(matchLines(catalog, lines, platform));
+      return;
+    }
     setBusy(true);
     try {
       const { added, skipped } = await onAdd(entries, platform, ownership);
@@ -59,6 +68,7 @@ export default function AddGame({ onAdd, onClose }) {
       setTitle('');
       setPicked(null);
       setList('');
+      setReview(null);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -119,6 +129,15 @@ export default function AddGame({ onAdd, onClose }) {
               <p className="muted small">Suggestions appear after the next sync (Settings → Fetch missing details now).</p>
             )}
           </div>
+        ) : review ? (
+          <div className="review">
+            <div className="review-head">
+              <b>Review {review.length} games</b>
+              <span className="muted small">{review.filter((r) => r.guess).length} best guesses to check</span>
+              <button type="button" className="link" onClick={() => setReview(null)}>Back to list</button>
+            </div>
+            <ListReview rows={review} onChange={setReview} />
+          </div>
         ) : (
           <>
             <textarea
@@ -148,8 +167,11 @@ export default function AddGame({ onAdd, onClose }) {
 
         {notice && <p className="notice">{notice}</p>}
         {error && <p className="error">{error}</p>}
-        <button className="primary" disabled={busy || !entries.length}>
-          {busy ? 'Saving…' : mode === 'one' ? 'Put it on the shelf' : `Put ${entries.length || ''} on the shelf`}
+        <button className="primary" disabled={busy || (needsReview ? !lines.length : !entries.length)}>
+          {busy ? 'Saving…'
+            : mode === 'one' ? 'Put it on the shelf'
+              : needsReview ? `Review ${lines.length || ''} games`
+                : `Add ${entries.length} ${entries.length === 1 ? 'game' : 'games'} to ${platform}`}
         </button>
       </form>
     </div>
