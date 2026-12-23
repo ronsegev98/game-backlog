@@ -11,6 +11,7 @@ const FIELDS = {
   critic_score: null, user_score: null, steam_review_pct: null, steam_review_desc: null,
   enriched_at: null, // null = the sync job still needs to fetch cover/scores/times
   cover_locked: false, // true = you picked the cover yourself; the sync job won't replace it
+  times_locked: false, // true = play times were set by hand; the sync job won't replace them
   hidden: false, // true = hidden from the shelf, suggestions and picker (not deleted)
 };
 

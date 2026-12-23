@@ -45,7 +45,7 @@ function savePref(key, value) {
 // Fields that come from matching; cleared when you ask to match a game again.
 const MATCHED_FIELDS = {
   igdb_id: null, summary: null, genres: null, release_year: null, critic_score: null, user_score: null,
-  hltb_id: null, hltb_main: null, hltb_extra: null, hltb_complete: null, enriched_at: null,
+  hltb_id: null, hltb_main: null, hltb_extra: null, hltb_complete: null, times_locked: false, enriched_at: null,
 };
 
 export default function App() {

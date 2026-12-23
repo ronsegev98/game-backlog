@@ -106,7 +106,7 @@ async function enrichPending() {
 
 // Checked on every run, so a new release gets its times once enough people have finished it.
 async function fillTimes() {
-  const needsTimes = (g) => g.igdb_id && !g.hltb_id;
+  const needsTimes = (g) => g.igdb_id && !g.hltb_id && !g.times_locked;
   const times = await fetchTimes([...new Set(load().games.filter(needsTimes).map((g) => g.igdb_id))]);
   commit('Update play times', (lib) => {
     for (const g of lib.games) if (needsTimes(g) && times.has(g.igdb_id)) Object.assign(g, times.get(g.igdb_id));
