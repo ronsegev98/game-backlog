@@ -1,7 +1,8 @@
 // Runs in GitHub Actions inside your private data repo (see data-repo/.github/workflows/sync.yml).
 //   node sync/run.js --library ../data/library.json [--import steam|psn|all]
 // 1. Optionally imports your Steam / PlayStation library (new games + updated playtime).
-// 2. Fetches cover, scores and play times for every game that doesn't have them yet.
+// 2. Fetches cover and scores for every game that doesn't have them yet.
+// 3. Fills in play times, including for older games that had none before.
 // Changes are committed and pushed in small batches, so covers appear while it's still running.
 
 import { execFileSync } from 'node:child_process';
@@ -10,6 +11,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addGame, sameTitle } from '../shared/library.js';
 import { enrichGame } from './enrich.js';
+import { fetchTimes } from './times.js';
 import { buildCatalog } from './catalog.js';
 import * as steam from './steam.js';
 import * as psn from './psn.js';
@@ -90,7 +92,7 @@ async function enrichPending() {
     for (const game of pending.slice(i, i + BATCH)) {
       const steamAppidTaken = (id) => lib.games.some((x) => x.steam_appid === id && x.id !== game.id);
       results.set(game.id, await enrichGame(game, { steamAppidTaken }));
-      await sleep(700); // stay under IGDB / HowLongToBeat rate limits
+      await sleep(700); // stay under IGDB / Steam rate limits
     }
     commit(`Fetch details for ${results.size} games`, (latest) => {
       for (const [id, updates] of results) {
@@ -100,6 +102,16 @@ async function enrichPending() {
     });
     console.log(`Saved ${Math.min(i + BATCH, pending.length)}/${pending.length}`);
   }
+}
+
+// Checked on every run, so a new release gets its times once enough people have finished it.
+async function fillTimes() {
+  const needsTimes = (g) => g.igdb_id && !g.hltb_id;
+  const times = await fetchTimes([...new Set(load().games.filter(needsTimes).map((g) => g.igdb_id))]);
+  commit('Update play times', (lib) => {
+    for (const g of lib.games) if (needsTimes(g) && times.has(g.igdb_id)) Object.assign(g, times.get(g.igdb_id));
+  });
+  console.log(`Play times found for ${times.size} games`);
 }
 
 // The "Add game" autocomplete list; rebuilt when missing or older than a week.
@@ -116,4 +128,5 @@ async function refreshCatalog() {
 const kinds = args.import === 'all' ? ['steam', 'psn'] : args.import === 'none' ? [] : [args.import];
 for (const kind of kinds) await importFrom(kind);
 await enrichPending();
+await fillTimes();
 await refreshCatalog();

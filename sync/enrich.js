@@ -1,8 +1,7 @@
-// Finds cover, ratings and play times for one game. Returns the fields to update.
+// Finds cover and ratings for one game (play times come from times.js). Returns the fields to update.
 // Each source is optional: if its keys are missing or it fails, the others still run.
 
 import * as igdb from './igdb.js';
-import * as hltb from './hltb.js';
 import * as steam from './steam.js';
 import { normalize, splitYear } from './text.js';
 
@@ -44,8 +43,6 @@ export async function enrichGame(game, { steamAppidTaken }) {
   if (!updates.cover_url && !game.cover_url && appid) {
     updates.cover_url = steam.steamCover(appid);
   }
-
-  Object.assign(updates, await attempt('hltb', () => hltb.findTimes(game.title)));
 
   if (appid) {
     Object.assign(updates, await attempt('steam', () => steam.getReviewSummary(appid)));

@@ -47,7 +47,7 @@ export const STATUSES = [
 // One "how good is it" number for filtering: critic score, else user score, else Steam %.
 export const bestScore = (g) => g.critic_score ?? g.user_score ?? g.steam_review_pct ?? null;
 
-// Buckets use HowLongToBeat's main-story time.
+// Buckets use the main-story time.
 export const LENGTH_BUCKETS = [
   { key: 'short', label: 'Under 5h', test: (h) => h < 5 },
   { key: 'medium', label: '5–15h', test: (h) => h >= 5 && h < 15 },

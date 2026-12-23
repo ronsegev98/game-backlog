@@ -7,7 +7,7 @@ privately on GitHub.
 - **Shelf / Covers / Up next** views; switch any time. Up next suggests quick wins, top rated, and games you've started.
 - **Statuses**: Backlog, Playing, Beaten, Dropped. "Playing" games sit face-out on the *Now Playing* stand.
 - **What should I play?**: filter by system, available time and review score, then spin the shelf.
-- **Auto details**: cover art and scores from IGDB, play times from HowLongToBeat, review % from Steam.
+- **Auto details**: cover art, scores and play times from IGDB, review % from Steam.
 - **Imports**: Steam and PlayStation libraries, with playtime, refreshed daily.
 - **Add by hand**: one game or a pasted list (handy for Switch and 3DS). Wrong match? "Wrong game or cover?" fixes it.
 
@@ -96,10 +96,12 @@ npm run sync -- --library path/to/library.json   # run the sync job locally (key
 | --- | --- |
 | App (React) | `web/src/` (`store.js` talks to GitHub) |
 | Sync job: details and imports | `sync/run.js`, `sync/enrich.js` |
-| Data sources | `sync/igdb.js`, `sync/hltb.js`, `sync/steam.js`, `sync/psn.js` |
+| Data sources | `sync/igdb.js`, `sync/times.js`, `sync/steam.js`, `sync/psn.js` |
 | Library format shared by both | `shared/library.js` |
 | Private repo template | `data-template/` |
 
-HowLongToBeat and PlayStation have no official APIs: `sync/hltb.js` mimics HowLongToBeat's website and
-the PlayStation import uses [psn-api](https://github.com/achievements-app/psn-api). If times or PSN imports
-stop working, those are the files to update.
+PlayStation has no official API: the import uses [psn-api](https://github.com/achievements-app/psn-api),
+so `sync/psn.js` is the file to check if it stops working.
+
+Play times come from IGDB's time-to-beat data. Games added before December 2026 may still show times from
+HowLongToBeat, which has since blocked automated lookups.
