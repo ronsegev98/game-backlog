@@ -9,7 +9,7 @@ const Stat = ({ label, value, suffix = '' }) => (
   </div>
 );
 
-export default function GameModal({ game, onClose, onUpdate, onRemove, onRefresh, onRematch }) {
+export default function GameModal({ game, onClose, onUpdate, onRemove, onRefresh, onRematch, queue, onQueue }) {
   const q = encodeURIComponent(game.title);
   const [matchAs, setMatchAs] = useState(game.title);
   const [coverLink, setCoverLink] = useState('');
@@ -40,6 +40,18 @@ export default function GameModal({ game, onClose, onUpdate, onRemove, onRefresh
                 {s.label}
               </button>
             ))}
+          </div>
+
+          <h3>Next to play</h3>
+          <div className="chips">
+            {queue.map((s) => {
+              const on = s.items.some((i) => i.game === game.id);
+              return (
+                <button key={s.id} className={`chip${on ? ' active' : ''}`} aria-pressed={on} onClick={() => onQueue(s.id, !on)}>
+                  {on ? '✓' : '＋'} {s.name}
+                </button>
+              );
+            })}
           </div>
 
           <h3>How long to beat</h3>

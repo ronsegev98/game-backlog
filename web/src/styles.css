@@ -268,6 +268,38 @@ button.danger { color: #ff8a8a; }
 .up-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .up-info small { color: var(--muted); font-size: 12px; }
 
+/* ---------- next to play ---------- */
+.queue { margin-top: 18px; display: grid; gap: 16px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
+.queue-section { border-radius: 22px; padding: 16px; min-width: 0; }
+.queue-section.drop-into { outline: 2px dashed var(--accent); }
+.queue-section h2 { margin: 0 0 12px; font-size: 17px; }
+.queue-section ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.queue-section details { margin-top: 12px; }
+.queue-section summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+.queue-row { position: relative; border-radius: 16px; background: linear-gradient(120deg, color-mix(in srgb, var(--t1) 22%, transparent), rgba(255, 255, 255, 0.05)); }
+.queue-row.first { box-shadow: inset 0 0 0 2px var(--accent); }
+.queue-row.playing { box-shadow: inset 0 0 0 1px var(--playing); }
+.queue-row.playing .up-rank { color: var(--playing); }
+.queue-row.done { opacity: 0.6; }
+.queue-row.dragging { opacity: 0.4; }
+.queue-row.drop-before::before, .queue-row.drop-after::after {
+  content: ''; position: absolute; left: 6px; right: 6px; height: 3px; border-radius: 3px; background: var(--accent);
+}
+.queue-row.drop-before::before { top: -6px; }
+.queue-row.drop-after::after { bottom: -6px; }
+.queue-main { display: flex; align-items: center; gap: 2px; padding-right: 6px; }
+.queue-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 4px 8px 6px; background: none !important; border: none; }
+.queue-open:disabled { opacity: 1; }
+.queue-open img { width: 42px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
+.queue-row.first .up-rank { color: var(--accent); }
+.queue-note { font-style: italic; }
+.queue-icon { flex: none; width: 36px; height: 44px; padding: 0; background: none; border: none; color: var(--muted); font-size: 18px; }
+.queue-handle { cursor: grab; touch-action: none; }
+.queue-edit { display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px; }
+.queue-edit-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.queue-edit-actions > * { font-size: 13px; padding: 7px 11px; }
+.queue-add { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+
 /* ---------- add game autocomplete ---------- */
 .autocomplete { position: relative; display: flex; flex-direction: column; gap: 10px; }
 .autocomplete input { width: 100%; }
@@ -409,8 +441,9 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 
   /* The bar stacks: systems on top, view / Select / Filters below; the popover spans the bar. */
   .toolbar { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 18px; }
-  .toolbar-right { justify-content: space-between; }
-  .segmented button { padding: 6px 11px; }
+  .toolbar-right { justify-content: space-between; flex-wrap: wrap; }
+  .segmented { flex: 1 0 100%; justify-content: space-between; }
+  .segmented button { flex: 1 1 auto; padding: 7px 8px; }
   .toolbar-right .chip { padding: 6px 11px; }
   .filters-anchor { position: static; }
   .filters-pop { left: 0; right: 0; width: auto; top: calc(100% + 8px); }

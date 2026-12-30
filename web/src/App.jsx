@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addGame, sameTitle } from '../../shared/library.js';
+import { addToQueue, defaultQueue, moveInQueue, newItem, removeFromQueue, resolveItem, setQueueNote } from '../../shared/queue.js';
 import { forgetConnection, getConnection, isSyncRunning, loadLibrary, mutate, startSync } from './store.js';
 import { ALL_TINT, LENGTH_BUCKETS, SORTS, STATUSES, inLengthBucket, platformStyle, systemOrder } from './platforms.js';
 import { Shelf } from './components/Shelf.jsx';
@@ -10,6 +11,7 @@ import GameModal from './components/GameModal.jsx';
 import AddGame from './components/AddGame.jsx';
 import Picker from './components/Picker.jsx';
 import UpNext from './components/UpNext.jsx';
+import Queue from './components/Queue.jsx';
 import Connect from './components/Connect.jsx';
 import Settings from './components/Settings.jsx';
 
@@ -18,7 +20,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const VIEWS = [
   { key: 'shelf', label: 'Shelf' },
   { key: 'covers', label: 'Covers' },
-  { key: 'upnext', label: 'Up next' },
+  { key: 'queue', label: 'Next to play' },
+  { key: 'upnext', label: 'Ideas' },
 ];
 
 // View choices are remembered on this device only; storage can be unavailable, so never let it break the page.
@@ -56,6 +59,8 @@ export default function App() {
 
 function Library({ onDisconnect }) {
   const [games, setGames] = useState(null); // null = still loading
+  const [queue, setQueue] = useState(defaultQueue); // your "Next to play" order
+  const saving = useRef(0); // saves still on their way to GitHub
   const [syncing, setSyncing] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [selecting, setSelecting] = useState(false); // mass-select mode
@@ -65,7 +70,7 @@ function Library({ onDisconnect }) {
   const [platformFilter, setPlatformFilter] = useState('all');
   const [lengthFilter, setLengthFilter] = useState('all');
   const [sortBy, setSortBy] = useState('title');
-  const [view, setView] = useState(() => readPref('view', ['shelf', 'covers', 'upnext'], 'shelf'));
+  const [view, setView] = useState(() => readPref('view', VIEWS.map((v) => v.key), 'shelf'));
   const [shelfSize, setShelfSize] = useState(() => readPref('shelfSize', ['compact', 'large'], 'compact'));
   const [showFilters, setShowFilters] = useState(false);
   const [collapsed, setCollapsed] = useState(() => readCollapsed()); // systems whose shelf is folded away
@@ -82,16 +87,21 @@ function Library({ onDisconnect }) {
   const [highlightId, setHighlightId] = useState(null);
   const [message, setMessage] = useState(null);
 
+  const showLibrary = useCallback((lib) => {
+    setGames(lib.games);
+    setQueue(lib.queue ?? defaultQueue());
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const [lib, running] = await Promise.all([loadLibrary(), isSyncRunning().catch(() => false)]);
-      setGames(lib.games);
+      if (!saving.current) showLibrary(lib); // don't undo a change that's still being saved
       setSyncing(running);
     } catch (err) {
       setMessage(err.message);
       setGames((g) => g ?? []);
     }
-  }, []);
+  }, [showLibrary]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -105,9 +115,10 @@ function Library({ onDisconnect }) {
 
   // Save a change to GitHub; the screen already shows it, and reloads if saving fails.
   async function persist(message, change, { sync = false } = {}) {
+    saving.current++;
     try {
-      const lib = await mutate(message, change);
-      setGames(lib.games);
+      const lib = await mutate(message, change).finally(() => { saving.current--; });
+      if (!saving.current) showLibrary(lib); // later quick changes are already on screen
       if (sync) await runSync();
     } catch (err) {
       setMessage(err.message);
@@ -132,6 +143,28 @@ function Library({ onDisconnect }) {
       const game = lib.games.find((g) => g.id === id);
       if (game) Object.assign(game, fields);
     });
+  }
+
+  // change(queue) edits the play order in place; it runs on the screen's copy, then on GitHub's.
+  function changeQueue(message, change) {
+    setQueue((cur) => {
+      const next = structuredClone(cur);
+      change(next);
+      return next;
+    });
+    persist(message, (lib) => {
+      lib.queue ??= defaultQueue();
+      change(lib.queue);
+    });
+  }
+
+  // A candidate you turned out to own: put it on the shelf; the queue then links to it by itself.
+  async function ownCandidate(item) {
+    try {
+      await addGames([{ title: item.title, igdb_id: item.igdb_id, cover_url: item.cover_url }], item.platform, 'digital');
+    } catch (err) {
+      setMessage(err.message);
+    }
   }
 
   // In select mode a tap ticks/unticks the game; otherwise it opens it.
@@ -176,7 +209,10 @@ function Library({ onDisconnect }) {
     const name = title(id);
     setSelectedId(null);
     setGames((gs) => gs.filter((g) => g.id !== id));
-    persist(`Remove ${name}`, (lib) => { lib.games = lib.games.filter((g) => g.id !== id); });
+    persist(`Remove ${name}`, (lib) => {
+      lib.games = lib.games.filter((g) => g.id !== id);
+      for (const s of lib.queue ?? []) s.items = s.items.filter((i) => i.game !== id);
+    });
   }
 
   function refreshGame(id) {
@@ -208,7 +244,7 @@ function Library({ onDisconnect }) {
         else { addGame(l, { ...e, platform: system, ownership }); added++; }
       }
     });
-    setGames(lib.games);
+    showLibrary(lib);
     if (added) await runSync();
     return { added, skipped };
   }
@@ -226,7 +262,7 @@ function Library({ onDisconnect }) {
     setPlatformFilter('all');
     setLengthFilter('all');
     setQuery('');
-    if (view === 'upnext') changeView('shelf');
+    if (!onShelf) changeView('shelf');
     await sleep(50); // let the shelf render before we look up spines
     const winner = candidates[Math.floor(Math.random() * candidates.length)];
     let delay = 60;
@@ -242,7 +278,11 @@ function Library({ onDisconnect }) {
     setSelectedId(winner.id);
   }
 
-  function changeView(key) { setView(key); savePref('view', key); }
+  function changeView(key) {
+    setView(key);
+    savePref('view', key);
+    if (key === 'queue') stopSelecting();
+  }
 
   function toggleSystem(platform) {
     setCollapsed((cur) => {
@@ -255,6 +295,8 @@ function Library({ onDisconnect }) {
   }
   function changeShelfSize(key) { setShelfSize(key); savePref('shelfSize', key); }
 
+  const onShelf = view === 'shelf' || view === 'covers';
+
   if (games === null) return <div className="connect"><p className="muted">Loading your library…</p></div>;
 
   const platforms = [...new Set(games.map((g) => g.platform))].sort(systemOrder);
@@ -263,6 +305,9 @@ function Library({ onDisconnect }) {
   const shown = games.filter((g) => !g.hidden);
   const matching = games.filter((g) => (platformFilter === 'all' || g.platform === platformFilter)
     && (!q || g.title.toLowerCase().includes(q)));
+  const playing = shown.filter((g) => g.status === 'playing');
+  const queued = new Set(queue.flatMap((s) => s.items.map((i) => resolveItem(i, games)?.id)));
+  const unqueuedPlaying = playing.filter((g) => !queued.has(g.id));
   const hiddenCount = matching.filter((g) => g.hidden).length;
   // Hidden games only appear when you pick the "Hidden" filter.
   const showingHidden = statusFilter === 'hidden';
@@ -301,7 +346,10 @@ function Library({ onDisconnect }) {
         <div className="enriching">{syncing ? 'Syncing on GitHub' : 'Waiting for sync'}{pending > 0 && ` · ${pending} games still need covers and details`}</div>
       )}
 
-      <NowPlaying games={shown.filter((g) => g.status === 'playing')} onOpen={openGame} picked={picked} />
+      {/* "Next to play" shows its own playing games, so there the stand only holds the ones not in it. */}
+      {(view !== 'queue' || unqueuedPlaying.length > 0) && (
+        <NowPlaying games={view === 'queue' ? unqueuedPlaying : playing} onOpen={openGame} picked={picked} />
+      )}
 
       {/* One bar: systems on the left; view, Select and the Filters popover on the right. */}
       <div className="toolbar glass">
@@ -321,10 +369,12 @@ function Library({ onDisconnect }) {
               <button key={v.key} className={view === v.key ? 'active' : ''} onClick={() => changeView(v.key)}>{v.label}</button>
             ))}
           </div>
-          <button className={`chip${selecting ? ' active' : ''}`} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
-            {selecting ? 'Cancel' : 'Select'}
-          </button>
-          {view !== 'upnext' && (
+          {view !== 'queue' && (
+            <button className={`chip${selecting ? ' active' : ''}`} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+              {selecting ? 'Cancel' : 'Select'}
+            </button>
+          )}
+          {onShelf && (
             <div className="filters-anchor" ref={filtersRef}>
               <button className={`chip${showFilters ? ' active' : ''}`} onClick={() => setShowFilters((s) => !s)}>
                 Filters{activeFilters > 0 && <span className="filter-count">{activeFilters}</span>}
@@ -389,6 +439,18 @@ function Library({ onDisconnect }) {
           <p>Your shelf is empty.</p>
           <p className="muted">Add a game, or import Steam or PlayStation from Settings.</p>
         </div>
+      ) : view === 'queue' ? (
+        <Queue
+          queue={queue}
+          games={games}
+          matches={(g) => (platformFilter === 'all' || g.platform === platformFilter) && (!q || g.title.toLowerCase().includes(q))}
+          onOpen={openGame}
+          onAdd={(section, id) => changeQueue(`Queue ${title(id)}`, (l) => addToQueue(l, section, newItem(games.find((g) => g.id === id))))}
+          onRemove={(section, key) => changeQueue('Take a game off the queue', (l) => removeFromQueue(l, section, key))}
+          onMove={(move) => changeQueue('Reorder the queue', (l) => moveInQueue(l, move))}
+          onNote={(section, key, note) => changeQueue('Edit a queue note', (l) => setQueueNote(l, section, key, note))}
+          onOwn={ownCandidate}
+        />
       ) : view === 'upnext' ? (
         <UpNext games={inScope} onOpen={openGame} picked={picked} />
       ) : (
@@ -408,7 +470,7 @@ function Library({ onDisconnect }) {
         <div className="bulk-bar glass">
           <div className="bulk-head">
             <b>{picked.size} selected</b>
-            {view !== 'upnext' && (
+            {onShelf && (
               <button className="link" onClick={() => setPicked(new Set(visible.map((g) => g.id)))}>
                 Select all shown ({visible.length})
               </button>
@@ -437,6 +499,10 @@ function Library({ onDisconnect }) {
           onRemove={removeGame}
           onRefresh={refreshGame}
           onRematch={rematchGame}
+          queue={queue}
+          onQueue={(section, on) => changeQueue(`${on ? 'Queue' : 'Unqueue'} ${selected.title}`, (l) => (on
+            ? addToQueue(l, section, newItem(selected))
+            : removeFromQueue(l, section, `g${selected.id}`)))}
         />
       )}
       {modal === 'add' && <AddGame onAdd={addGames} onClose={() => setModal(null)} />}

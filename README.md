@@ -1,10 +1,11 @@
 # Backlog Shelf
 
 Your game backlog across Switch, 3DS, PlayStation, Steam and PC, shown as a real shelf of game cases
-(or as covers, or as an "Up next" list). Works on your phone and computer, with your library stored
+(or as covers, or as a "Next to play" list). Works on your phone and computer, with your library stored
 privately on GitHub.
 
-- **Shelf / Covers / Up next** views; switch any time. Up next suggests quick wins, top rated, and games you've started.
+- **Next to play**: your own ordered lists. Drag to reorder, add notes; finished games drop out by themselves.
+- **Shelf / Covers / Ideas** views; switch any time. Ideas suggests quick wins, top rated, and games you've started.
 - **Statuses**: Backlog, Playing, Beaten, Dropped. "Playing" games sit face-out on the *Now Playing* stand.
 - **What should I play?**: filter by system, available time and review score, then spin the shelf.
 - **Auto details**: cover art, scores and play times from IGDB, review % from Steam.
@@ -98,6 +99,7 @@ npm run sync -- --library path/to/library.json   # run the sync job locally (key
 | Sync job: details and imports | `sync/run.js`, `sync/enrich.js` |
 | Data sources | `sync/igdb.js`, `sync/times.js`, `sync/steam.js`, `sync/psn.js` |
 | Library format shared by both | `shared/library.js` |
+| "Next to play" order (`queue` in library.json) | `shared/queue.js` |
 | Private repo template | `data-template/` |
 
 PlayStation has no official API: the import uses [psn-api](https://github.com/achievements-app/psn-api),
