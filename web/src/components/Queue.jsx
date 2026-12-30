@@ -7,7 +7,7 @@ import Logo from './Logo.jsx';
 // Your own play order. Playing games sit on top as "Continue", the rest are ranked, and beaten or
 // dropped ones fold into "Done", so finishing a game moves the next one up by itself.
 // matches(game) applies the system chips and search box; ranks don't change when filtering.
-export default function Queue({ queue, games, matches, onOpen, onAdd, onRemove, onMove, onNote, onOwn }) {
+export default function Queue({ queue, games, matches, onOpen, onAdd, onRemove, onMove, onNote, onOwn, lists }) {
   const [drag, setDrag] = useState(null); // { from, key, to, target, after }
   const [editing, setEditing] = useState(null); // `${section}/${key}` of the row being edited
 
@@ -28,7 +28,7 @@ export default function Queue({ queue, games, matches, onOpen, onAdd, onRemove, 
 
   return (
     <div className="queue">
-      {queue.map((s) => {
+      {queue.map((s, at) => {
         const rows = s.items.map((item) => ({ item, key: keyOf(item), game: resolveItem(item, games) }))
           // Skip games that were deleted or hidden; candidates have no game yet.
           .filter((r) => (r.game ? !r.game.hidden : r.item.game == null));
@@ -94,7 +94,34 @@ export default function Queue({ queue, games, matches, onOpen, onAdd, onRemove, 
 
         return (
           <section key={s.id} className={`queue-section glass${drag?.to === s.id && !drag.target ? ' drop-into' : ''}`} data-section={s.id}>
-            <h2>{s.name} <span className="muted">{ranked.length}</span></h2>
+            <div className="queue-head">
+              <h2>{s.name} <span className="muted">{ranked.length}</span></h2>
+              <button className="queue-icon" onClick={() => setEditing(editing === s.id ? null : s.id)} aria-label={`Customize ${s.name}`} aria-expanded={editing === s.id}>⋯</button>
+            </div>
+            {editing === s.id && (
+              <div className="queue-edit list-edit">
+                <input
+                  defaultValue={s.name}
+                  aria-label="List name"
+                  onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (!name) e.target.value = s.name; // a list needs a name
+                    else if (name !== s.name) lists.rename(s.id, name);
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                />
+                <div className="queue-edit-actions">
+                  <button disabled={at === 0} onClick={() => lists.move(s.id, -1)}>Move earlier</button>
+                  <button disabled={at === queue.length - 1} onClick={() => lists.move(s.id, 1)}>Move later</button>
+                  <button
+                    className="danger"
+                    onClick={() => (!s.items.length || confirm(`Delete the list "${s.name}"? Its games stay on your shelf, but this order and its notes are lost.`)) && lists.remove(s.id)}
+                  >
+                    Delete list
+                  </button>
+                </div>
+              </div>
+            )}
             <ol>
               {playing.map((r, i) => renderRow(r, i, 'playing'))}
               {ranked.map((r, i) => renderRow(r, i, 'ranked'))}
@@ -110,7 +137,18 @@ export default function Queue({ queue, games, matches, onOpen, onAdd, onRemove, 
           </section>
         );
       })}
+      <NewList onAdd={lists.add} />
     </div>
+  );
+}
+
+function NewList({ onAdd }) {
+  const [name, setName] = useState('');
+  return (
+    <form className="queue-section new-list" onSubmit={(e) => { e.preventDefault(); onAdd(name.trim()); setName(''); }}>
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New list name" aria-label="New list name" />
+      <button className="primary" disabled={!name.trim()}>＋ Add list</button>
+    </form>
   );
 }
 

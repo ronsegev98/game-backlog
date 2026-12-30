@@ -4,7 +4,7 @@ Your game backlog across Switch, 3DS, PlayStation, Steam and PC, shown as a real
 (or as covers, or as a "Next to play" list). Works on your phone and computer, with your library stored
 privately on GitHub.
 
-- **Next to play**: your own ordered lists. Drag to reorder, add notes; finished games drop out by themselves.
+- **Next to play**: your own ordered lists. Name, add, delete and arrange them; drag games to reorder, add notes; finished games drop out by themselves.
 - **Shelf / Covers / Ideas** views; switch any time. Ideas suggests quick wins, top rated, and games you've started.
 - **Statuses**: Backlog, Playing, Beaten, Dropped. "Playing" games sit face-out on the *Now Playing* stand.
 - **What should I play?**: filter by system, available time and review score, then spin the shelf.

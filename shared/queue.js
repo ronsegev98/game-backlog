@@ -40,6 +40,28 @@ export function setQueueNote(queue, sectionId, key, note) {
   if (item) item.note = note;
 }
 
+// The lists themselves. Deleting one never touches the games in it.
+export function addList(queue, id, name) {
+  if (!section(queue, id)) queue.push({ id, name, items: [] });
+}
+
+export function renameList(queue, id, name) {
+  const s = section(queue, id);
+  if (s) s.name = name;
+}
+
+export function deleteList(queue, id) {
+  const at = queue.findIndex((s) => s.id === id);
+  if (at >= 0) queue.splice(at, 1);
+}
+
+// step: -1 = one place earlier, 1 = one place later
+export function moveList(queue, id, step) {
+  const at = queue.findIndex((s) => s.id === id);
+  if (at < 0 || !queue[at + step]) return;
+  [queue[at], queue[at + step]] = [queue[at + step], queue[at]];
+}
+
 // Moves an item next to `target` (a key in section `to`), or to the end of `to` without one.
 export function moveInQueue(queue, { from, key, to, target = null, after = false }) {
   if (from === to && key === target) return;

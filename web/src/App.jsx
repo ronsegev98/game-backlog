@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addGame, sameTitle } from '../../shared/library.js';
-import { addToQueue, defaultQueue, moveInQueue, newItem, removeFromQueue, resolveItem, setQueueNote } from '../../shared/queue.js';
+import {
+  addList, addToQueue, defaultQueue, deleteList, moveInQueue, moveList, newItem, removeFromQueue, renameList,
+  resolveItem, setQueueNote,
+} from '../../shared/queue.js';
 import { forgetConnection, getConnection, isSyncRunning, loadLibrary, mutate, startSync } from './store.js';
 import { ALL_TINT, LENGTH_BUCKETS, SORTS, STATUSES, inLengthBucket, platformStyle, systemOrder } from './platforms.js';
 import { Shelf } from './components/Shelf.jsx';
@@ -450,6 +453,12 @@ function Library({ onDisconnect }) {
           onMove={(move) => changeQueue('Reorder the queue', (l) => moveInQueue(l, move))}
           onNote={(section, key, note) => changeQueue('Edit a queue note', (l) => setQueueNote(l, section, key, note))}
           onOwn={ownCandidate}
+          lists={{
+            add: (name) => { const id = `list-${Date.now()}`; changeQueue(`Add list ${name}`, (l) => addList(l, id, name)); },
+            rename: (id, name) => changeQueue(`Rename a list to ${name}`, (l) => renameList(l, id, name)),
+            move: (id, step) => changeQueue('Reorder lists', (l) => moveList(l, id, step)),
+            remove: (id) => changeQueue('Delete a list', (l) => deleteList(l, id)),
+          }}
         />
       ) : view === 'upnext' ? (
         <UpNext games={inScope} onOpen={openGame} picked={picked} />
