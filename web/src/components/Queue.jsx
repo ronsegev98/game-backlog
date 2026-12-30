@@ -44,7 +44,8 @@ export default function Queue({ queue, games, matches, onOpen, onAdd, onRemove, 
           return (
             <Row
               key={r.key}
-              {...r}
+              item={r.item}
+              game={r.game}
               kind={kind}
               rank={i + 1}
               className={`${drag?.key === r.key && drag.from === s.id ? ' dragging' : ''}${dropHere ? (drag.after ? ' drop-after' : ' drop-before') : ''}`}
